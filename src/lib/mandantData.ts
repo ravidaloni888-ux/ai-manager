@@ -1,4 +1,5 @@
 import { getActiveMandantId, getMandantType, HUB_ID, DEMO_ID } from '../store/mandantStore'
+import { pushBucket } from './mandantSync'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Persistenz-Weiche je Mandantentyp.
@@ -19,8 +20,21 @@ export function scopedGet<T>(bucket: string, fallback: T): T {
   } catch { return fallback }
 }
 
+/**
+ * Schreibt einen von der Sync-Schicht gezogenen Bucket lokal ein, ohne
+ * ihn erneut hochzuladen — sonst echote jeder Pull sofort wieder als Push.
+ */
+export function applyRemoteBucket(mandantId: string, bucket: string, value: unknown): void {
+  try { localStorage.setItem(scopedKey(bucket, mandantId), JSON.stringify(value)) } catch {}
+}
+
 export function scopedSet<T>(bucket: string, value: T): void {
-  try { localStorage.setItem(scopedKey(bucket), JSON.stringify(value)) } catch {}
+  const mandantId = getActiveMandantId()
+  try { localStorage.setItem(scopedKey(bucket, mandantId), JSON.stringify(value)) } catch {}
+  // Läuft nur bei Kundenmandaten mit Anmeldung an, sonst sofort no-op —
+  // siehe lib/mandantSync.ts. Lokal ist damit bereits geschrieben, bevor
+  // der Push überhaupt anläuft.
+  pushBucket(mandantId, bucket, value, getMandantType() === 'client')
 }
 
 /** Lädt für den aktiven Mandanten — Supabase beim AI Hub, sonst lokal. */

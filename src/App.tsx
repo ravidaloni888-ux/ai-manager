@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import DashboardPage from './pages/DashboardPage'
@@ -34,6 +34,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import { useUseCasesStore } from './store/useCasesStore'
 import { useAuthStore } from './store/authStore'
 import { migrateLegacyKeys } from './lib/mandantData'
+import { synchronisiereBeimStart } from './lib/mandantHydrate'
 
 function Spinner() {
   return (
@@ -59,6 +60,12 @@ function AppRoutes() {
   const dataLoading = useUseCasesStore((s) => s.loading)
   const initAuth = useAuthStore((s) => s.init)
   const authLoading = useAuthStore((s) => s.loading)
+  const user = useAuthStore((s) => s.user)
+  // Kundenmandate koennen seit dem letzten Besuch von einem anderen
+  // Geraet aus geaendert worden sein. Erst abgleichen, dann die Seiten
+  // rendern lassen -- sonst lesen sie beim Mounten den alten lokalen
+  // Stand, bevor der Abgleich fertig ist.
+  const [mandantSyncFertig, setMandantSyncFertig] = useState(false)
 
   useEffect(() => { migrateLegacyKeys() }, [])
 
@@ -67,9 +74,15 @@ function AppRoutes() {
     return unsub
   }, [initAuth])
 
-  useEffect(() => { initData() }, [initData])
+  useEffect(() => {
+    if (authLoading) return
+    if (!user) { setMandantSyncFertig(true); return }
+    synchronisiereBeimStart().finally(() => setMandantSyncFertig(true))
+  }, [authLoading, user])
 
-  if (authLoading || dataLoading) return <Spinner />
+  useEffect(() => { if (mandantSyncFertig) initData() }, [initData, mandantSyncFertig])
+
+  if (authLoading || !mandantSyncFertig || dataLoading) return <Spinner />
 
   return (
     <Routes>

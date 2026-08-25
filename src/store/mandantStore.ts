@@ -1,14 +1,15 @@
 import { create } from 'zustand'
+import { pushMandantenliste, loescheMandant } from '../lib/mandantSync'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Mandanten — für wen mache ich gerade KI-Management?
 //
 //   'demo'     → feste Beispieldaten (WellSeal), nichts wird gespeichert
 //   'internal' → eigenes Haus (Beraterfirma), liegt in Supabase (bestehende Daten)
-//   'client'   → Kundenmandat, bleibt ausschliesslich lokal im Browser
-//
-// Kundendaten gehen bewusst NICHT nach Supabase: das Backend hat aktuell
-// keine Zugriffstrennung. Siehe README / Stufe B.
+//   'client'   → Kundenmandat, liegt lokal im Browser — und zusätzlich in
+//                der Datenbank, sobald jemand angemeldet ist. Siehe
+//                lib/mandantSync.ts und lib/mandantHydrate.ts. Ohne
+//                Anmeldung bleibt es beim rein lokalen Stand von vorher.
 // ─────────────────────────────────────────────────────────────────────────
 
 export type MandantType = 'demo' | 'internal' | 'client'
@@ -87,6 +88,8 @@ interface MandantStore {
   setScope: (id: string, scope: string[] | undefined, scopePreset?: string) => void
   renameMandant: (id: string, name: string, note?: string) => void
   removeClient: (id: string) => void
+  /** Kundenmandate von der Cloud einmischen, ohne lokale zu verlieren — siehe lib/mandantHydrate.ts. */
+  mergeRemoteClients: (remote: Mandant[]) => void
 }
 
 export const useMandantStore = create<MandantStore>()((set, get) => ({
@@ -108,25 +111,31 @@ export const useMandantStore = create<MandantStore>()((set, get) => ({
     }]
     writeClients(next)
     set({ mandanten: allMandanten() })
+    pushMandantenliste(next)
     return id
   },
 
   setScope: (id, scope, scopePreset) => {
     if (id === HUB_ID || id === DEMO_ID) return
-    writeClients(readClients().map((m) => (m.id === id ? { ...m, scope, scopePreset } : m)))
+    const next = readClients().map((m) => (m.id === id ? { ...m, scope, scopePreset } : m))
+    writeClients(next)
     set({ mandanten: allMandanten() })
+    pushMandantenliste(next)
   },
 
   renameMandant: (id, name, note) => {
     // eingebaute Mandanten sind nicht umbenennbar
     if (id === HUB_ID || id === DEMO_ID) return
-    writeClients(readClients().map((m) => (m.id === id ? { ...m, name, note } : m)))
+    const next = readClients().map((m) => (m.id === id ? { ...m, name, note } : m))
+    writeClients(next)
     set({ mandanten: allMandanten() })
+    pushMandantenliste(next)
   },
 
   removeClient: (id) => {
     if (id === HUB_ID || id === DEMO_ID) return
-    writeClients(readClients().filter((m) => m.id !== id))
+    const next = readClients().filter((m) => m.id !== id)
+    writeClients(next)
     // zugehörige Daten mit entfernen
     try {
       const prefix = `m_${id}_`
@@ -135,6 +144,19 @@ export const useMandantStore = create<MandantStore>()((set, get) => ({
         .forEach((k) => localStorage.removeItem(k))
     } catch {}
     if (get().activeId === id) get().setActive(HUB_ID)
+    set({ mandanten: allMandanten() })
+    pushMandantenliste(next)
+    loescheMandant(id)
+  },
+
+  mergeRemoteClients: (remote) => {
+    const lokal = readClients()
+    const kombiniert = [...lokal]
+    for (const r of remote) {
+      if (!kombiniert.some((m) => m.id === r.id)) kombiniert.push(r)
+    }
+    if (kombiniert.length === lokal.length) return // nichts Neues — kein unnötiges Re-Render
+    writeClients(kombiniert)
     set({ mandanten: allMandanten() })
   },
 }))

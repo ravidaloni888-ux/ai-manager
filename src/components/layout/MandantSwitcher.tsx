@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMandantStore, MANDANT_STYLE, HUB_ID, DEMO_ID } from '../../store/mandantStore'
+import { wechsleMandant } from '../../lib/mandantHydrate'
+import { useAuthStore } from '../../store/authStore'
 import { useUseCasesStore } from '../../store/useCasesStore'
 import { useStrategyStore } from '../../store/strategyStore'
 import { useRiskStore } from '../../store/riskStore'
@@ -11,8 +13,11 @@ import { useWizardStore } from '../../store/wizardStore'
 
 export default function MandantSwitcher() {
   const navigate = useNavigate()
-  const { mandanten, activeId, setActive, addClient, removeClient } = useMandantStore()
+  const { mandanten, activeId, addClient, removeClient } = useMandantStore()
+  const eingeloggt = useAuthStore((s) => s.user !== null)
   const [open, setOpen] = useState(false)
+  /** Mandant, zu dem gerade gewechselt wird — bei Kundenmandaten zieht das erst die Cloud. */
+  const [wechseltZu, setWechseltZu] = useState<string | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
 
   const resetCases  = useUseCasesStore((s) => s.resetStore)
@@ -52,12 +57,19 @@ export default function MandantSwitcher() {
     }, 0)
   }
 
-  const switchTo = (id: string) => {
-    if (id !== activeId) {
-      setActive(id)
+  const switchTo = async (id: string) => {
+    if (id === activeId) { setOpen(false); return }
+    setWechseltZu(id)
+    try {
+      // Bei Kundenmandaten zieht das hier erst den Cloud-Stand, bevor
+      // aktiviert wird — sonst zeigen die Stores kurz den alten,
+      // lokal zwischengespeicherten Stand, bevor sie umspringen.
+      await wechsleMandant(id)
       reloadAll()
+    } finally {
+      setWechseltZu(null)
+      setOpen(false)
     }
-    setOpen(false)
   }
 
 
@@ -91,9 +103,14 @@ export default function MandantSwitcher() {
               <div key={m.id} className="group flex items-center">
                 <button
                   onClick={() => switchTo(m.id)}
-                  className={`flex-1 flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${isActive ? 'bg-slate-50' : 'hover:bg-slate-50'}`}
+                  disabled={!!wechseltZu}
+                  className={`flex-1 flex items-center gap-2.5 px-3 py-2 text-left transition-colors disabled:cursor-wait ${isActive ? 'bg-slate-50' : 'hover:bg-slate-50'}`}
                 >
-                  <span className="text-base leading-none flex-shrink-0">{st.icon}</span>
+                  {wechseltZu === m.id ? (
+                    <span className="w-4 h-4 border-2 border-slate-300 border-t-slate-600 rounded-full animate-spin flex-shrink-0" />
+                  ) : (
+                    <span className="text-base leading-none flex-shrink-0">{st.icon}</span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm leading-tight truncate ${isActive ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>
                       {m.name}
@@ -137,7 +154,9 @@ export default function MandantSwitcher() {
           </div>
 
           <p className="px-3 pt-1.5 pb-1 text-[10px] text-slate-400 leading-relaxed border-t border-slate-100 mt-1">
-            Kundenmandate werden ausschliesslich lokal in diesem Browser gespeichert.
+            {eingeloggt
+              ? 'Kundenmandate liegen lokal und — solange Sie angemeldet sind — zusätzlich in der Datenbank, damit sie auf mehreren Geräten verfügbar sind. Zugriff nur mit gültiger Anmeldung.'
+              : 'Kundenmandate werden ausschliesslich lokal in diesem Browser gespeichert. Angemeldet werden sie zusätzlich geräteübergreifend gesichert.'}
           </p>
         </div>
       )}
