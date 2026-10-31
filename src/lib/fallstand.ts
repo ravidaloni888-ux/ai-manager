@@ -3,6 +3,7 @@ import { VERFUEGBARKEIT_FRAGEN } from '../components/assessments/Datenverfuegbar
 import { resultName, riskFromResult } from '../components/assessments/RiskClassCheck'
 import { EMPTY_SCHWELLE } from '../components/assessments/SchwellenwertCheck'
 import type { Ton } from '../components/ui/Pruefung'
+import { istBewertet } from './scoring'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Der Stand der Prüfschritte eines Falls.
@@ -110,7 +111,10 @@ export interface FallZelle {
  * als „kann erzeugt werden" lässt sich über ihn nicht sagen, sobald die
  * Risikoklasse steht. Ein Häkchen wäre eine Behauptung.
  */
-export function fallZellen(checks: CaseChecks, businessImpact?: number): Record<string, FallZelle> {
+export function fallZellen(
+  checks: CaseChecks,
+  bewertung: { businessImpact?: number; feasibility?: number; strategicFit?: number; urgency?: number },
+): Record<string, FallZelle> {
   const zellen: Record<string, FallZelle> = {}
   const stand = fallStand(checks)
   const risikoFertig = stand.find((g) => g.key === 'risiko')?.done ?? false
@@ -119,7 +123,7 @@ export function fallZellen(checks: CaseChecks, businessImpact?: number): Record<
       ? { done: false, begonnen: risikoFertig, ton: 'neutral', status: risikoFertig ? 'kann erzeugt werden' : '' }
       : { done: g.done, begonnen: !g.done && !!g.status, ton: g.ton, status: g.status }
   }
-  const bewertet = typeof businessImpact === 'number'
-  zellen.bewertung = { done: bewertet, begonnen: false, ton: 'neutral', status: bewertet ? `Geschäftsnutzen ${businessImpact}/10` : '' }
+  const bewertet = istBewertet(bewertung)
+  zellen.bewertung = { done: bewertet, begonnen: false, ton: 'neutral', status: bewertet ? `Geschäftsnutzen ${bewertung.businessImpact}/10` : '' }
   return zellen
 }

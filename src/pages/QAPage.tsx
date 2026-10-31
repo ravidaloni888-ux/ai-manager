@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useImSchritt } from '../lib/schrittFokus'
 import { useSearchParams } from 'react-router-dom'
 import BetriebsKpis from '../components/qa/BetriebsKpis'
+import { useUseCasesStore } from '../store/useCasesStore'
 import Signalliste, { useOffeneSignale } from '../components/betrieb/Signalliste'
 
 interface Requirement { id: string; anforderung: string; messgroesse: string; warumSchwelle: string; pruefmethode: string }
@@ -13,7 +14,20 @@ interface RequirementsResult {
 }
 
 function AnforderungsGenerator() {
+  const { useCases } = useUseCasesStore()
   const [text, setText] = useState('')
+
+  const uebernimmFall = (id: string) => {
+    const uc = useCases.find((u) => u.id === id)
+    if (!uc) return
+    setText([
+      uc.title,
+      `Abteilung: ${uc.department}`,
+      uc.businessProblem && `Problem: ${uc.businessProblem}`,
+      uc.dataRequirements && `Daten: ${uc.dataRequirements}`,
+      uc.aiApproach && `KI-Ansatz: ${uc.aiApproach}`,
+    ].filter(Boolean).join('\n'))
+  }
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<RequirementsResult | null>(null)
   const [error, setError] = useState('')
@@ -52,6 +66,17 @@ function AnforderungsGenerator() {
       {/* Input */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 space-y-4">
         <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide">KI-Anwendungsfall beschreiben</label>
+        {useCases.length > 0 && (
+          <select
+            aria-label="Fall übernehmen"
+            defaultValue=""
+            onChange={(e) => uebernimmFall(e.target.value)}
+            className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="" disabled>Beschreibung aus einem Fall übernehmen …</option>
+            {useCases.map((uc) => <option key={uc.id} value={uc.id}>{uc.title}</option>)}
+          </select>
+        )}
         <textarea
           value={text} onChange={e => setText(e.target.value)} rows={5}
           placeholder="Beschreibe das KI-System: Was soll es tun? Wer nutzt es? In welchem Kontext? Welche Daten verarbeitet es?&#10;&#10;Beispiel: Ein RAG-System für Service-Ingenieure an zwei Standorten (Bremen und Busan). Es durchsucht technische Handbücher und gibt Antworten mit Quellenangabe. Die Ingenieure nutzen es bei Maschinenstillstand — Antwortzeit ist kritisch."

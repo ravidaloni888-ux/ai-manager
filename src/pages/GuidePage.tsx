@@ -8,6 +8,7 @@ import { useMandantStore, MANDANT_STYLE } from '../store/mandantStore'
 import { useIsDemo } from '../store/mandantStore'
 import FaelleAuswahl, { erstePruefungOffen, pruefungenImUmfang, useAlleChecks } from '../components/start/FaelleAuswahl'
 import CanvasPage from './CanvasPage'
+import SchrittNotizen from '../components/start/SchrittNotizen'
 import { SchrittFokusProvider } from '../lib/schrittFokus'
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -451,7 +452,7 @@ export default function GuidePage() {
                 <div className="pb-8">
                   <CanvasPage
                     eingebettet
-                    onAngelegt={(id) => setParams({ step: fallStep, fall: id, check: 'plan' })}
+                    onAngelegt={(id) => setParams({ step: fallStep, fall: id, check: pruefungen[0] ?? 'grund' })}
                     onAbbrechen={() => setParams({ step: fallStep })}
                   />
                 </div>
@@ -485,6 +486,11 @@ export default function GuidePage() {
           )
         ) : (
         <div className="pb-24">
+          {current.notizen && (
+            <div className="px-6 pt-5 max-w-3xl">
+              <SchrittNotizen key={current.id} step={current.id} felder={current.notizen} />
+            </div>
+          )}
           <Suspense
             fallback={
               <div className="p-10 text-center text-sm text-slate-400">Werkzeug wird geladen…</div>

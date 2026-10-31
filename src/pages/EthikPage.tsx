@@ -128,7 +128,7 @@ export default function EthikPage() {
         <p className="text-sm font-semibold text-slate-700">Einzelne Vorhaben bewerten Sie am Anwendungsfall</p>
         <p className="text-xs text-slate-500 mt-1 leading-relaxed">
           Der FAST-Bewertungsassistent braucht eine konkrete Fallbeschreibung. Sie finden ihn im
-          Anwendungsfall unter <strong>Prüfungen zu diesem Fall</strong>. Hier steht der Maßstab dahinter.
+          Anwendungsfall unter den <strong>Prüfungen des Falls</strong>. Hier steht der Maßstab dahinter.
         </p>
       </div>
 

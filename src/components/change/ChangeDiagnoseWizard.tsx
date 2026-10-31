@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import StakeholderVorschlaege, { STAKEHOLDER_LISTE } from '../ui/StakeholderVorschlaege'
 import { useNavigate } from 'react-router-dom'
 import { nanoid } from 'nanoid'
 import { scopedGet, scopedSet } from '../../lib/mandantData'
@@ -266,7 +267,9 @@ export default function ChangeDiagnoseWizard() {
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Um wen geht es? <span className="font-normal text-slate-400">(Person oder Gruppe)</span>
               </label>
+              <StakeholderVorschlaege />
               <input
+                list={STAKEHOLDER_LISTE}
                 value={person}
                 onChange={(e) => setPerson(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && person.trim()) setPos(0) }}

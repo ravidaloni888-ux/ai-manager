@@ -14,7 +14,7 @@ export type StepId =
   // Phase 4 · Portfolio & Priorisierung
   | 'usecases' | 'data-quality' | 'score' | 'eu-act' | 'project-plan'
   // Phase 5 · Risiko & Investition
-  | 'risks' | 'roadmap' | 'roi'
+  | 'risks' | 'roi' | 'roadmap'
   // Phase 6 · Umsetzung & Betrieb
   | 'qa' | 'data-integrity' | 'change' | 'enablement'
 
@@ -23,7 +23,7 @@ export const ALL_STEP_IDS: StepId[] = [
   'eu-act-basics', 'dsgvo', 'ethics',
   'governance', 'roles', 'stakeholders',
   'usecases', 'data-quality', 'score', 'eu-act', 'project-plan',
-  'risks', 'roadmap', 'roi',
+  'risks', 'roi', 'roadmap',
   'qa', 'data-integrity', 'change', 'enablement',
 ]
 

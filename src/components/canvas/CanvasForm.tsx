@@ -471,7 +471,10 @@ export default function CanvasForm({ existing, fallModus }: Props) {
       <form onSubmit={handleSubmit(speichere)} className={`no-print ${imFall ? 'space-y-4' : 'space-y-8'}`}>
 
         {imFall && fallModus && (() => {
-          const zellen = fallZellen(fallChecks ?? EMPTY_CHECKS, existing?.businessImpact)
+          const zellen = fallZellen(fallChecks ?? EMPTY_CHECKS, {
+            businessImpact: Number(watched.businessImpact), feasibility: Number(watched.feasibility),
+            strategicFit: Number(watched.strategicFit), urgency: Number(watched.urgency),
+          })
           const standVon = (k: string): FallZelle => zellen[k] ?? (
             k === 'grund' ? { done: !!String(watched.title ?? '').trim(), begonnen: false, ton: 'neutral', status: '' }
             : k === 'beschreiben' ? { done: beschriebenCount >= 8, begonnen: beschriebenCount > 0, ton: 'neutral', status: `${beschriebenCount}/8` }

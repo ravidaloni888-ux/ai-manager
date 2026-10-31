@@ -257,7 +257,7 @@ function VisionTab({ local, setLocal, readonly }: { local: StrategyData; setLoca
   const filledObjectives = local.objectives.filter((o) => (o ?? '').trim().length > 0).length
   const required = [
     { label: 'Vision-Statement formuliert',        ok: local.vision.trim().length > 0 },
-    { label: 'Strategischen Horizont gewählt',     ok: !!local.horizon },
+    { label: 'Zeithorizont gewählt',     ok: !!local.horizon },
     { label: 'Drei strategische Ziele benannt',    ok: filledObjectives >= 3, partial: `${filledObjectives}/3` },
     { label: 'Zentrale Herausforderung beschrieben', ok: local.challenge.trim().length > 0 },
   ]
@@ -342,7 +342,7 @@ function VisionTab({ local, setLocal, readonly }: { local: StrategyData; setLoca
 
       {/* Horizon */}
       <div className="bg-white rounded-xl shadow-md p-5 space-y-3">
-        <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Strategischer Horizont</h3>
+        <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Zeithorizont</h3>
         <div className="flex gap-2">
           {(['1', '2', '3', '5'] as const).map((y) => (
             <button

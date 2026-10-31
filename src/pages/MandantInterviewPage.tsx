@@ -131,9 +131,9 @@ const FRAGEN: Frage[] = [
     frage: 'Gibt es eine schriftliche KI-Strategie oder Vision?',
     hinweis: 'Daran hängt die ganze strategische Grundlage — Standortbestimmung, Zielbild, Lücke und Schwerpunkte.',
     optionen: [
-      // Auch wenn die Vision steht, fehlen meist die Schritte davor und danach:
-      // eine dokumentierte SWOT und eine Lücke, die gegen den Anspruch gerechnet ist.
-      { wert: 'ja',      label: 'Ja, liegt vor',        steps: ['vision'], erledigt: ['vision'] },
+      // Bleibt offen, auch wenn es sie gibt: Gap-Analyse und Schwerpunkte rechnen
+      // mit den Eingaben im Werkzeug, ein Dokument irgendwo hilft ihnen nicht.
+      { wert: 'ja',      label: 'Ja, liegt vor (zum Übertragen)', steps: ['vision'] },
       { wert: 'nein',    label: 'Nein, wird gebraucht', steps: ['vision'] },
       { wert: 'unnoetig', label: 'Nicht Teil des Auftrags' },
     ],
@@ -143,7 +143,7 @@ const FRAGEN: Frage[] = [
     kurz: 'Reifegrad',
     frage: 'Ist bekannt, wo die Firma bei Daten, Kompetenzen und Werkzeugen steht?',
     optionen: [
-      { wert: 'ja',      label: 'Ja, eingeschätzt',     steps: ['maturity'], erledigt: ['maturity'] },
+      { wert: 'ja',      label: 'Ja, eingeschätzt (zum Übertragen)', steps: ['maturity'] },
       { wert: 'nein',    label: 'Nein, muss erhoben werden', steps: ['maturity'] },
       { wert: 'unnoetig', label: 'Nicht Teil des Auftrags' },
     ],

@@ -8,6 +8,13 @@ export function computePriorityScore(
 }
 
 // 3-year ROI: (benefit*3 - cost) / cost * 100
+/** Neue Fälle starten mit vier neutralen Werten, solange niemand bewertet hat. */
+export const BEWERTUNG_NEUTRAL = 5
+
+export function istBewertet(b: { businessImpact?: number; feasibility?: number; strategicFit?: number; urgency?: number }): boolean {
+  return [b.businessImpact, b.feasibility, b.strategicFit, b.urgency].some((w) => w !== BEWERTUNG_NEUTRAL)
+}
+
 export function computeROI(estimatedCostK: number, expectedBenefitK: number): number {
   if (estimatedCostK === 0) return 0
   return +((expectedBenefitK * 3 - estimatedCostK) / estimatedCostK * 100).toFixed(0)

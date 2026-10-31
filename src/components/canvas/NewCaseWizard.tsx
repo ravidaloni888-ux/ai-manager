@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { nanoid } from 'nanoid'
 import { AIUseCase, DEPARTMENTS, STATUSES, Department, Status, EuAiActRisk } from '../../types'
-import { computePriorityScore, feasibilityStufe } from '../../lib/scoring'
+import { BEWERTUNG_NEUTRAL, computePriorityScore, feasibilityStufe } from '../../lib/scoring'
 import { useUseCasesStore } from '../../store/useCasesStore'
 import { useProfil, useProfilStore } from '../../store/mandantProfil'
 import type { Rolle, IsoZiel } from '../../store/mandantProfil'
@@ -18,14 +18,13 @@ import { Wahl, JA_NEIN } from '../ui/Pruefung'
 // entsteht direkt der Compliance-Projektplan im Fall.
 // ─────────────────────────────────────────────────────────────────────────
 
-type WStep = 'basics' | 'rolle' | 'risk' | 'iso' | 'score' | 'summary'
-const ORDER: WStep[] = ['basics', 'rolle', 'risk', 'iso', 'score', 'summary']
+type WStep = 'basics' | 'rolle' | 'risk' | 'iso' | 'summary'
+const ORDER: WStep[] = ['basics', 'rolle', 'risk', 'iso', 'summary']
 const STEP_LABEL: Record<WStep, string> = {
   basics: 'Grunddaten',
   rolle: 'Rolle & Rahmen',
   risk: 'Risikoklasse',
   iso: 'ISO 42001',
-  score: 'Bewertung',
   summary: 'Anlegen',
 }
 
@@ -44,22 +43,6 @@ function InfoLink({ to, label = 'Erklärung' }: { to: string; label?: string }) 
 
 function JaNein({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) {
   return <Wahl breit optionen={JA_NEIN} wert={value} onWaehle={onChange} />
-}
-
-function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1">
-        <span className={labelCls}>{label}</span>
-        <span className="text-xs font-bold text-blue-600">{value}/10</span>
-      </div>
-      <input
-        type="range" min={1} max={10} value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-blue-600"
-      />
-    </div>
-  )
 }
 
 export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?: (id: string) => void; onAbbrechen?: () => void } = {}) {
@@ -89,12 +72,6 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
   // ISO 42001
   const [iso, setIso] = useState<IsoZiel | null>(profil.iso42001 ?? null)
 
-  // Bewertung
-  const [businessImpact, setBusinessImpact] = useState(5)
-  const [feasibility, setFeasibility] = useState(5)
-  const [strategicFit, setStrategicFit] = useState(5)
-  const [urgency, setUrgency] = useState(5)
-
   // Was das Firmenprofil schon weiss, wird nicht erneut gefragt
   const [rolleAendern, setRolleAendern] = useState(false)
   const reihenfolge = ORDER.filter((s) => s !== 'iso' || profil.iso42001 === undefined)
@@ -107,7 +84,6 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
     rolle: rolle !== null && personalData !== null && externalProvider !== null && hrContext !== null,
     risk: riskClass.done,
     iso: iso !== null,
-    score: true,
     summary: true,
   }
 
@@ -129,16 +105,17 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
       successMetrics: '',
       dataRequirements: '',
       aiApproach: 'Generative AI',
-      technicalFeasibility: feasibilityStufe(feasibility),
+      technicalFeasibility: feasibilityStufe(BEWERTUNG_NEUTRAL),
       teamCompetencies: '',
       timeline: '3–6 Months',
       estimatedCostK: 0,
       expectedBenefitK: 0,
-      businessImpact,
-      feasibility,
-      strategicFit,
-      urgency,
-      priorityScore: computePriorityScore(businessImpact, feasibility, strategicFit, urgency),
+      // Bewertet wird erst nach der Datenprüfung, sonst ist die Machbarkeit geraten
+      businessImpact: BEWERTUNG_NEUTRAL,
+      feasibility: BEWERTUNG_NEUTRAL,
+      strategicFit: BEWERTUNG_NEUTRAL,
+      urgency: BEWERTUNG_NEUTRAL,
+      priorityScore: computePriorityScore(BEWERTUNG_NEUTRAL, BEWERTUNG_NEUTRAL, BEWERTUNG_NEUTRAL, BEWERTUNG_NEUTRAL),
       euAiActRisk: euRisk,
       compliancePersonalData: personalData ?? undefined,
       createdAt: now,
@@ -150,6 +127,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
     await saveChecks(uc.id, {
       ...EMPTY_CHECKS,
       riskClass,
+      personendaten: personalData,
       avv: { external: externalProvider, personalData, avvExists: null },
       dsfa: hrContext !== null ? { employees: hrContext } : {},
     })
@@ -298,21 +276,6 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
                 </p>
               )}
             </div>
-          </>
-        )}
-
-        {step === 'score' && (
-          <>
-            <div className="flex justify-end">
-              <InfoLink to="/use-cases" label="Wie wird der Score berechnet?" />
-            </div>
-            <Slider label="Geschäftsnutzen" value={businessImpact} onChange={setBusinessImpact} />
-            <Slider label="Technische Machbarkeit" value={feasibility} onChange={setFeasibility} />
-            <Slider label="Strategische Passung" value={strategicFit} onChange={setStrategicFit} />
-            <Slider label="Dringlichkeit" value={urgency} onChange={setUrgency} />
-            <p className="text-sm text-slate-600">
-              Prioritätsscore: <strong className="text-blue-600">{computePriorityScore(businessImpact, feasibility, strategicFit, urgency)}</strong>
-            </p>
           </>
         )}
 

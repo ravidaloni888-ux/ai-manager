@@ -6,10 +6,31 @@ import {
   ReferenceLine, ResponsiveContainer, Legend,
 } from 'recharts'
 import { useUseCasesStore } from '../store/useCasesStore'
+import { getMandantType } from '../store/mandantStore'
+import { scopedGet, scopedSet } from '../lib/mandantData'
+
+// Die grobe Zahl in der Bewertung kennt nur Investition und Nutzen. Erst hier,
+// nach den Prüfungen, kommen Compliance und laufender Betrieb dazu.
+interface RoiAnnahmen { complianceK: number; laufendK: number }
+
+const BUCKET = 'roiannahmen'
+const LEER: RoiAnnahmen = { complianceK: 0, laufendK: 0 }
+
+function leseAnnahmen(ucId?: string): RoiAnnahmen {
+  if (!ucId) return LEER
+  return scopedGet<Record<string, RoiAnnahmen>>(BUCKET, {})[ucId] ?? LEER
+}
+
+function merkeAnnahmen(ucId: string, a: RoiAnnahmen) {
+  if (getMandantType() === 'demo') return
+  scopedSet(BUCKET, { ...scopedGet<Record<string, RoiAnnahmen>>(BUCKET, {}), [ucId]: a })
+}
+
+const zahl = (n: number) => n.toLocaleString('de-DE')
 
 export default function RoiPage() {
   const imSchritt = useImSchritt()
-  const { useCases } = useUseCasesStore()
+  const { useCases, updateUseCase } = useUseCasesStore()
   const navigate = useNavigate()
 
   const [selectedId, setSelectedId] = useState(useCases[0]?.id ?? '')
@@ -17,7 +38,20 @@ export default function RoiPage() {
 
   const [costK, setCostK]       = useState(selected?.estimatedCostK ?? 0)
   const [benefitK, setBenefitK] = useState(selected?.expectedBenefitK ?? 0)
+  const [annahmen, setAnnahmen] = useState<RoiAnnahmen>(() => leseAnnahmen(selected?.id))
   const [horizonYr, setHorizon] = useState(3)
+
+  // Investition und Nutzen gehören dem Fall: Was hier geändert wird, gilt auch dort
+  const inFallUebernehmen = () => {
+    if (!selected || (selected.estimatedCostK === costK && selected.expectedBenefitK === benefitK)) return
+    updateUseCase({ ...selected, estimatedCostK: costK, expectedBenefitK: benefitK, updatedAt: new Date().toISOString() })
+  }
+
+  const aendereAnnahme = (feld: keyof RoiAnnahmen, wert: number) => {
+    const neu = { ...annahmen, [feld]: Math.max(0, wert) }
+    setAnnahmen(neu)
+    if (selected) merkeAnnahmen(selected.id, neu)
+  }
 
   // When user switches use case, reset inputs to that case's values
   const handleSelect = (id: string) => {
@@ -26,29 +60,36 @@ export default function RoiPage() {
     setSelectedId(id)
     setCostK(uc.estimatedCostK)
     setBenefitK(uc.expectedBenefitK)
+    setAnnahmen(leseAnnahmen(id))
   }
 
   const months = horizonYr * 12
   const monthlyBenefit = benefitK / 12
+  const monthlyRunning = annahmen.laufendK / 12
+  const einmalig = costK + annahmen.complianceK
 
-  // Month-by-month cumulative data
+  // Kumulierte Kosten und Nutzen je Monat — der Schnittpunkt ist der Break-even
   const chartData = useMemo(() => {
     return Array.from({ length: months + 1 }, (_, m) => ({
       month: m,
       label: m === 0 ? 'Start' : `M${m}`,
-      investment: costK,
+      investment: +(einmalig + monthlyRunning * m).toFixed(1),
       cumBenefit: +(monthlyBenefit * m).toFixed(1),
-      net: +(monthlyBenefit * m - costK).toFixed(1),
     }))
-  }, [costK, monthlyBenefit, months])
+  }, [einmalig, monthlyRunning, monthlyBenefit, months])
 
-  // Payback month = first month where cumBenefit >= costK
-  const paybackMonth = monthlyBenefit > 0 ? Math.ceil(costK / monthlyBenefit) : null
+  // Amortisation gibt es nur, wenn der Nutzen die laufenden Kosten übersteigt
+  const monthlyNet = monthlyBenefit - monthlyRunning
+  const paybackMonth = monthlyNet > 0 ? Math.ceil(einmalig / monthlyNet) : null
   const paybackWithinHorizon = paybackMonth !== null && paybackMonth <= months
 
   const totalBenefit = benefitK * horizonYr
-  const roi = costK > 0 ? Math.round(((totalBenefit - costK) / costK) * 100) : 0
-  const netValue = totalBenefit - costK
+  const totalCost = einmalig + annahmen.laufendK * horizonYr
+  const roi = totalCost > 0 ? Math.round(((totalBenefit - totalCost) / totalCost) * 100) : 0
+  const netValue = totalBenefit - totalCost
+
+  const risiko = selected?.euAiActRisk
+  const hochrisikoOhneKosten = risiko === 'High Risk' && annahmen.complianceK === 0
 
   const roiColor = roi >= 100 ? 'text-green-600' : roi >= 0 ? 'text-amber-600' : 'text-red-600'
 
@@ -56,14 +97,14 @@ export default function RoiPage() {
     <div className="p-6 space-y-6 max-w-4xl">
       {/* Header */}
       <div hidden={imSchritt}>
-        <h1 className="text-2xl font-bold text-slate-800">ROI Calculator</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Linked to your AI use cases — adjust assumptions and see the return.</p>
+        <h1 className="text-2xl font-bold text-slate-800">ROI-Rechner</h1>
+        <p className="text-sm text-slate-500 mt-0.5">Mit Ihren Anwendungsfällen verknüpft: Annahmen anpassen und die Rendite sehen.</p>
       </div>
 
       {/* Use case selector */}
       <div className="bg-white rounded-xl shadow-md p-5 space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1">Use Case</label>
+          <label className="block text-xs font-semibold text-slate-600 mb-1">Anwendungsfall</label>
           <div className="flex items-center gap-3">
             <select
               value={selectedId}
@@ -79,103 +120,155 @@ export default function RoiPage() {
                 onClick={() => navigate(`/canvas/${selected.id}`)}
                 className="text-xs text-blue-600 hover:text-blue-800 font-semibold whitespace-nowrap"
               >
-                Open canvas →
+                Fall öffnen →
               </button>
             )}
           </div>
         </div>
 
-        {/* Editable inputs */}
-        <div className="grid grid-cols-3 gap-4">
+        {/* Annahmen */}
+        <div className="grid grid-cols-4 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Investment Cost (€k)</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Investition (T€)</label>
             <input
               type="number"
+              min={0}
               value={costK}
-              onChange={(e) => setCostK(Number(e.target.value))}
+              onBlur={inFallUebernehmen}
+              onChange={(e) => setCostK(Math.max(0, Number(e.target.value)))}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <p className="text-[11px] text-slate-400 mt-1">einmalig, wird im Fall gespeichert</p>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Annual Benefit (€k)</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Compliance (T€)</label>
             <input
               type="number"
-              value={benefitK}
-              onChange={(e) => setBenefitK(Number(e.target.value))}
+              min={0}
+              value={annahmen.complianceK}
+              onChange={(e) => aendereAnnahme('complianceK', Number(e.target.value))}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <p className="text-[11px] text-slate-400 mt-1">einmalig, z. B. DSFA, Dokumentation</p>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Horizon</label>
-            <div className="flex gap-1.5">
-              {[1, 2, 3, 5].map((y) => (
-                <button
-                  key={y}
-                  onClick={() => setHorizon(y)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-semibold border transition-colors ${
-                    horizonYr === y
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400'
-                  }`}
-                >
-                  {y}y
-                </button>
-              ))}
-            </div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Laufende Kosten (T€/Jahr)</label>
+            <input
+              type="number"
+              min={0}
+              value={annahmen.laufendK}
+              onChange={(e) => aendereAnnahme('laufendK', Number(e.target.value))}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">Betrieb, Lizenzen, Aufsicht</p>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Jahresnutzen (T€)</label>
+            <input
+              type="number"
+              min={0}
+              value={benefitK}
+              onBlur={inFallUebernehmen}
+              onChange={(e) => setBenefitK(Math.max(0, Number(e.target.value)))}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">pro Jahr, wird im Fall gespeichert</p>
           </div>
         </div>
+
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold text-slate-600">Zeitraum</span>
+          <div className="flex gap-1.5">
+            {[1, 2, 3, 5].map((y) => (
+              <button
+                key={y}
+                onClick={() => setHorizon(y)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  horizonYr === y
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400'
+                }`}
+              >
+                {y} J.
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {risiko === 'Unacceptable Risk' && (
+          <p className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 leading-relaxed">
+            Dieser Fall ist als verbotene Praktik eingestuft (Art. 5 EU AI Act). Eine Rendite ändert daran nichts:
+            Umgesetzt werden darf er so nicht.
+          </p>
+        )}
+        {hochrisikoOhneKosten && (
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+            Dieser Fall ist als Hochrisiko eingestuft, aber es sind keine Compliance-Kosten eingetragen.
+            Die Rendite fällt dadurch vermutlich zu hoch aus. Die Aufgaben stehen im To-do-Plan des Falls.
+          </p>
+        )}
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Die Zahl in der Bewertung eines Falls ist bewusst grob und kennt nur Investition und Nutzen. Diese Rechnung
+          ist die belastbarere und kann deshalb niedriger ausfallen.
+          {getMandantType() === 'demo' && ' Im Demo-Mandanten wird nichts gespeichert.'}
+        </p>
       </div>
 
       {/* Result cards */}
       <div className="grid grid-cols-4 gap-4">
         <div className="bg-white rounded-xl shadow-md p-4 space-y-1">
-          <p className="text-xs text-slate-500">{horizonYr}-Year ROI</p>
+          <p className="text-xs text-slate-500">ROI über {horizonYr} {horizonYr === 1 ? 'Jahr' : 'Jahre'}</p>
           <p className={`text-3xl font-bold ${roiColor}`}>{roi}%</p>
-          <p className="text-xs text-slate-400">on €{costK.toLocaleString()}k invested</p>
+          <p className="text-xs text-slate-400">auf {zahl(totalCost)} T€ Gesamtkosten</p>
         </div>
         <div className="bg-white rounded-xl shadow-md p-4 space-y-1">
-          <p className="text-xs text-slate-500">Net Value</p>
+          <p className="text-xs text-slate-500">Nettowert</p>
           <p className={`text-3xl font-bold ${netValue >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-            €{netValue.toLocaleString()}k
+            {zahl(netValue)} T€
           </p>
-          <p className="text-xs text-slate-400">benefit minus cost</p>
+          <p className="text-xs text-slate-400">Nutzen minus alle Kosten</p>
         </div>
         <div className="bg-white rounded-xl shadow-md p-4 space-y-1">
-          <p className="text-xs text-slate-500">Payback Period</p>
-          {paybackMonth === null || costK === 0 ? (
+          <p className="text-xs text-slate-500">Amortisation</p>
+          {einmalig === 0 ? (
             <p className="text-3xl font-bold text-slate-400">—</p>
+          ) : paybackMonth === null ? (
+            <>
+              <p className="text-3xl font-bold text-red-600">nie</p>
+              <p className="text-xs text-slate-400">laufende Kosten ≥ Nutzen</p>
+            </>
           ) : paybackWithinHorizon ? (
             <>
               <p className="text-3xl font-bold text-blue-600">
-                {paybackMonth < 12 ? `${paybackMonth}m` : `${Math.round(paybackMonth / 1.2) / 10}y`}
+                {paybackMonth < 12 ? `${paybackMonth} Mon.` : `${zahl(Math.round(paybackMonth / 1.2) / 10)} J.`}
               </p>
               <p className="text-xs text-slate-400">
                 {paybackMonth >= 12
-                  ? `${paybackMonth} months`
-                  : `within first year`}
+                  ? `${paybackMonth} Monate`
+                  : 'im ersten Jahr'}
               </p>
             </>
           ) : (
             <>
-              <p className="text-3xl font-bold text-amber-500">{Math.ceil(paybackMonth / 12)}y+</p>
-              <p className="text-xs text-slate-400">beyond {horizonYr}-yr horizon</p>
+              <p className="text-3xl font-bold text-amber-500">über {Math.ceil(paybackMonth / 12) - 1} J.</p>
+              <p className="text-xs text-slate-400">außerhalb des Zeitraums</p>
             </>
           )}
         </div>
         <div className="bg-white rounded-xl shadow-md p-4 space-y-1">
-          <p className="text-xs text-slate-500">Total Benefit</p>
-          <p className="text-3xl font-bold text-slate-800">€{totalBenefit.toLocaleString()}k</p>
-          <p className="text-xs text-slate-400">over {horizonYr} year{horizonYr !== 1 ? 's' : ''}</p>
+          <p className="text-xs text-slate-500">Gesamtnutzen</p>
+          <p className="text-3xl font-bold text-slate-800">{zahl(totalBenefit)} T€</p>
+          <p className="text-xs text-slate-400">über {horizonYr} {horizonYr === 1 ? 'Jahr' : 'Jahre'}</p>
         </div>
       </div>
 
       {/* Break-even chart */}
       <div className="bg-white rounded-xl shadow-md p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-slate-700">Break-even Chart</h3>
+          <h3 className="text-sm font-semibold text-slate-700">Break-even</h3>
           {paybackWithinHorizon && paybackMonth !== null && (
             <span className="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-1 rounded-full">
-              Break-even at month {paybackMonth}
+              Break-even in Monat {paybackMonth}
             </span>
           )}
         </div>
@@ -199,17 +292,17 @@ export default function RoiPage() {
             />
             <YAxis
               tick={{ fontSize: 11 }}
-              tickFormatter={(v) => `€${v}k`}
+              tickFormatter={(v) => `${zahl(v)} T€`}
             />
             <Tooltip
               formatter={(v: number, name: string) => [
-                `€${v.toLocaleString()}k`,
-                name === 'investment' ? 'Total Investment' : 'Cumulative Benefit',
+                `${zahl(v)} T€`,
+                name === 'investment' ? 'Kosten kumuliert' : 'Nutzen kumuliert',
               ]}
               labelFormatter={(l) => `${l}`}
             />
             <Legend
-              formatter={(v) => v === 'investment' ? 'Investment' : 'Cumulative Benefit'}
+              formatter={(v) => v === 'investment' ? 'Kosten kumuliert' : 'Nutzen kumuliert'}
               iconType="circle"
               iconSize={8}
             />

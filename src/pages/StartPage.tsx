@@ -5,6 +5,7 @@ import { useWizardStore, StepId, useActiveScope, SCOPE_PRESETS, WORK_STEP_IDS, d
 import { useProfil, useProfilStore } from '../store/mandantProfil'
 import { useUseCasesStore } from '../store/useCasesStore'
 import MandatProfil from '../components/start/MandatProfil'
+import type { NotizFeld } from '../components/start/SchrittNotizen'
 
 interface Step {
   id: StepId
@@ -17,6 +18,8 @@ interface Step {
   detail: string
   /** Was genau einzutragen ist — die Punkte, die der geführte Modus abfragt */
   eingaben?: string[]
+  /** Für Schritte, deren Seite nur erklärt: Felder für die eigene Festlegung */
+  notizen?: NotizFeld[]
   /** Fachlich vorausgesetzte Schritte — es wird gewarnt, nie gesperrt */
   braucht?: StepId[]
   effort: string
@@ -48,13 +51,13 @@ export const STEPS: Step[] = [
     phase: 'Fundament',
     num: 1,
     title: 'KI-Vision definieren',
-    description: 'Legen Sie die strategische Ausrichtung fest — Zeithorizont, 3 Kernziele und die Wettbewerbsherausforderung, die den KI-Einsatz antreibt.',
+    description: 'Legen Sie die strategische Ausrichtung fest: Zeithorizont, Antrieb, Ambition und drei Kernziele.',
     detail: 'Eine klare Vision richtet die Organisation aus und gibt jeder Anwendungsfallentscheidung einen "Nordstern". Ohne sie zerfallen KI-Bemühungen in isolierte Experimente, die sich nie verstärken.',
     eingaben: [
-      'Zeithorizont der Vision (z. B. 3 Jahre)',
+      'Zeithorizont und Ambitionsniveau',
+      'Was den KI-Einsatz antreibt',
       'Drei Kernziele, je in einem Satz',
-      'Die Wettbewerbsherausforderung, die KI beantworten soll',
-      'Schwerpunktbereiche mit Zielbild',
+      'Daraus der Vision-Satz',
     ],
     effort: '~30 Min.',
     to: '/strategy?tab=vision',
@@ -65,11 +68,11 @@ export const STEPS: Step[] = [
     phase: 'Fundament',
     num: 2,
     title: 'KI-Reifegrad einschätzen',
-    description: 'Schließen Sie die Reifegradbeurteilung ab, um zu verstehen, wo Ihre Organisation in Bezug auf Daten, Talente, Tools und Governance steht.',
+    description: 'Schließen Sie die Reifegradbeurteilung ab, um zu verstehen, wo Ihre Organisation in sechs Dimensionen steht.',
     detail: 'Der Reifegradscore zeigt, welche Anwendungsfälle heute realistisch sind und wo Sie investieren müssen, bevor Sie skalieren. Er verhindert Überversprechen gegenüber Stakeholdern.',
     eingaben: [
-      'Je Dimension (Daten, Talente, Technologie, Governance, Kultur) eine Reifestufe 1–5',
-      'Kurze Begründung, woran Sie die Stufe festmachen',
+      'Sechs Dimensionen: Strategie, Menschen, Technologie, Daten, Governance, Akzeptanz',
+      'Je Dimension drei Aussagen von 1 bis 5 bewerten',
     ],
     effort: '~45 Min.',
     to: '/strategy?tab=maturity',
@@ -137,6 +140,10 @@ export const STEPS: Step[] = [
       'Die Dreistufen-Prüfung für Ihr Haus durchgehen',
       'Festhalten, welche Rechtsgrundlage Sie üblicherweise heranziehen',
     ],
+    notizen: [
+      { key: 'rechtsgrundlage', label: 'Üblicherweise herangezogene Rechtsgrundlage', platzhalter: 'z. B. Art. 6 Abs. 1 lit. f DSGVO, und warum' },
+      { key: 'dreistufen', label: 'Ergebnis der Dreistufen-Prüfung', platzhalter: 'Welche Stufe gilt für Ihr Haus, wer entscheidet?' },
+    ],
     effort: '~45 Min.',
     to: '/dsgvo',
     cta: 'DSGVO & Datenschutz öffnen',
@@ -147,10 +154,14 @@ export const STEPS: Step[] = [
     num: 5,
     title: 'Ethischen Maßstab erarbeiten',
     description: 'FAST-Prinzipien, SUM-Werte und das Drei-Zonen-Modell als Maßstab für die spätere Bewertung einzelner Vorhaben.',
-    detail: 'Legal ist nicht gleich vertretbar. Hier erarbeiten Sie den Maßstab; angewendet wird er später je Anwendungsfall unter „Prüfungen zu diesem Fall". Festgeschrieben wird er in der Ethik-Dimension Ihrer Governance-Richtlinie — ohne diesen Schritt füllen Sie die dort ins Blaue.',
+    detail: 'Legal ist nicht gleich vertretbar. Hier erarbeiten Sie den Maßstab; angewendet wird er später je Anwendungsfall unter den Prüfungen des Falls. Festgeschrieben wird er in der Ethik-Dimension Ihrer Governance-Richtlinie — ohne diesen Schritt füllen Sie die dort ins Blaue.',
     eingaben: [
       'Den ethischen Maßstab für Ihr Haus festlegen (FAST/SUM, Drei-Zonen)',
       'Notieren, welche Zone für Sie tabu ist',
+    ],
+    notizen: [
+      { key: 'massstab', label: 'Ethischer Maßstab des Hauses', platzhalter: 'Welche FAST- und SUM-Grundsätze gelten für Sie?' },
+      { key: 'tabu', label: 'Tabu-Zone', platzhalter: 'Was machen Sie nicht, auch wenn es erlaubt wäre?' },
     ],
     effort: '~30 Min.',
     to: '/ethik',
@@ -179,13 +190,14 @@ export const STEPS: Step[] = [
     phase: 'Governance & Stakeholder',
     num: 7,
     title: 'Rollen & Verantwortlichkeiten zuweisen',
-    description: 'Benennen Sie KI-Verantwortlichen, Datenschutzbeauftragten, Data Owner, Ethik-Prüfer und weitere Schlüsselrollen — und dokumentieren Sie, wer wofür verantwortlich ist.',
+    description: 'Benennen Sie die fünf Schlüsselrollen und dokumentieren Sie, wer wofür verantwortlich ist.',
     detail: 'Der EU AI Act erfordert benannte Verantwortlichkeit. Wichtig: Die KI-Beauftragte verantwortet den Prozess, die fachliche Datenverantwortung liegt bei den Data Ownern im Fachbereich.',
     eingaben: [
       'KI-Verantwortliche:n benennen',
       'Datenschutzbeauftragte:n benennen',
-      'Data Owner je Fachbereich benennen',
-      'Ethik-Prüfer:in benennen',
+      'IT-Sicherheit benennen',
+      'Ethik- und Bias-Prüfer:in benennen',
+      'Fachliche Freigabe benennen',
     ],
     effort: '~20 Min.',
     to: '/governance?step=roles',
@@ -230,12 +242,12 @@ export const STEPS: Step[] = [
     phase: 'Portfolio & Priorisierung',
     num: 10,
     title: 'Datenqualität je Fall prüfen',
-    description: 'Bewerten Sie die Datengrundlage jedes Kandidaten: erst das Gate aus drei Fragen, dann die sieben Qualitätsdimensionen — im Anwendungsfall unter „Prüfungen zu diesem Fall".',
+    description: 'Bewerten Sie die Datengrundlage jedes Kandidaten: erst das Gate aus drei Fragen, dann die sieben Qualitätsdimensionen — im Anwendungsfall unter den Prüfungen des Falls.',
     detail: 'Datenqualität ist Machbarkeit. Ein RAG-System mit 70 % der Daten kann schlechter sein als keins, wenn die fehlenden 30 % genau die kritischen Fälle abdecken. Diese Prüfung gehört vor die Bewertung — sonst schätzen Sie die Machbarkeit bei der Bewertung falsch ein.',
     eingaben: [
       'Je Fall die sieben Qualitätsdimensionen bewerten',
       'FAIR ergibt sich daraus — ohne zweite Erhebung',
-      '(im Anwendungsfall unter „Prüfungen zu diesem Fall")',
+      '(im Anwendungsfall unter den Prüfungen des Falls)',
     ],
     effort: '~30 Min. pro Fall',
     to: '/use-cases',
@@ -262,8 +274,8 @@ export const STEPS: Step[] = [
     phase: 'Portfolio & Priorisierung',
     num: 12,
     title: 'EU AI Act-Risiko je Fall klassifizieren',
-    description: 'Legen Sie das EU AI Act-Risikoniveau (Minimal / Limited / High / Unacceptable) für jeden Anwendungsfall fest und füllen Sie die Datenschutz-Checkliste für Hochrisikofälle aus.',
-    detail: 'Jetzt wenden Sie den Rahmen des EU AI Act auf Ihr eigenes Portfolio an. Hochrisiko-Systeme erfordern eine DSFA und zusätzliche Dokumentation — frühzeitige Identifikation vermeidet kostspielige Nachbesserungen. Hilfsmittel dafür: die Compliance-Checks unter DSGVO & Datenschutz (DSFA-Pflicht, AVV, Art. 22).',
+    description: 'Legen Sie das EU AI Act-Risikoniveau (Minimal / Limited / High / Unacceptable) für jeden Anwendungsfall fest und prüfen Sie den Datenschutz. Der gilt unabhängig von der Risikoklasse.',
+    detail: 'Jetzt wenden Sie den Rahmen des EU AI Act auf Ihr eigenes Portfolio an. Hochrisiko-Systeme ziehen zusätzliche Pflichten und Dokumentation nach sich — frühzeitige Identifikation vermeidet kostspielige Nachbesserungen. Ob eine DSFA nötig ist, richtet sich nach Art. 35 DSGVO und wird im Fall mitgeprüft.',
     eingaben: [
       'Je Fall den Risikoklassen-Check durchlaufen',
       'Je Fall DSFA-Pflicht, AVV und Art. 22 prüfen',
@@ -306,8 +318,25 @@ export const STEPS: Step[] = [
     cta: 'Risikomanager öffnen',
   },
   {
+    id: 'roi',
+    braucht: ['eu-act'],
+    phase: 'Risiko & Investition',
+    num: 17,
+    title: 'ROI für Schlüsselfälle berechnen',
+    description: 'Modellieren Sie für Ihre Hochprioritätsfälle Investitionskosten, Jahresnutzen, Amortisationszeit und Break-even-Punkt.',
+    detail: 'Finanzen und Führungsebene werden ROI-Zahlen vor der Budgetfreigabe verlangen. Die grobe Zahl aus der Bewertung kennt nur Investition und Nutzen; erst nach den Prüfungen lassen sich Compliance und laufender Betrieb einrechnen. Das Ergebnis entscheidet, welche Fälle in die Roadmap kommen, und bildet mit ihr den Business Case, den Sie zur Freigabe vorlegen.',
+    eingaben: [
+      'Je Schlüsselfall: Investitionskosten und Jahresnutzen prüfen',
+      'Einmalige Compliance-Kosten eintragen, abgeleitet aus Risikoklasse und To-do-Plan',
+      'Laufende Kosten pro Jahr eintragen',
+    ],
+    effort: '~15 Min. pro Fall',
+    to: '/roi',
+    cta: 'ROI-Rechner öffnen',
+  },
+  {
     id: 'roadmap',
-    braucht: ['score'],
+    braucht: ['score', 'roi'],
     phase: 'Risiko & Investition',
     num: 16,
     title: 'Roadmap generieren',
@@ -321,21 +350,6 @@ export const STEPS: Step[] = [
     effort: '~30 Min.',
     to: '/roadmap',
     cta: 'Roadmap-Generator öffnen',
-  },
-  {
-    id: 'roi',
-    phase: 'Risiko & Investition',
-    num: 17,
-    title: 'ROI für Schlüsselfälle berechnen',
-    description: 'Modellieren Sie für Ihre Hochprioritätsfälle Investitionskosten, Jahresnutzen, Amortisationszeit und Break-even-Punkt.',
-    detail: 'Finanzen und Führungsebene werden ROI-Zahlen vor der Budgetfreigabe verlangen. Zusammen mit der Roadmap ergibt das den Business Case, den Sie zur Freigabe vorlegen.',
-    eingaben: [
-      'Je Schlüsselfall: Investitionskosten und Jahresnutzen',
-      'Laufende Kosten eintragen',
-    ],
-    effort: '~15 Min. pro Fall',
-    to: '/roi',
-    cta: 'ROI-Rechner öffnen',
   },
 
   // ── Phase 6 · Umsetzung & Betrieb ──
@@ -365,6 +379,11 @@ export const STEPS: Step[] = [
       'Prüfsummen-Verfahren festlegen',
       'Audit-Trail und Aufbewahrungsdauer festlegen',
       'Versionierung von Daten und Modellen festlegen',
+    ],
+    notizen: [
+      { key: 'pruefsumme', label: 'Prüfsummen-Verfahren', platzhalter: 'z. B. SHA-256 bei jeder Datenübergabe' },
+      { key: 'audit', label: 'Audit-Trail und Aufbewahrungsdauer', platzhalter: 'Was wird protokolliert, wie lange aufbewahrt?' },
+      { key: 'version', label: 'Versionierung von Daten und Modellen', platzhalter: 'Womit, und wer gibt eine neue Version frei?' },
     ],
     effort: '~45 Min.',
     to: '/data',

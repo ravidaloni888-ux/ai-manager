@@ -59,7 +59,7 @@ export function useAlleChecks(neuLaden: unknown) {
 
 export function zellenVon(uc: AIUseCase, alleChecks: Record<string, CaseChecks>) {
   // Gespeicherte Stände können Felder einer älteren Version nicht enthalten
-  return fallZellen({ ...EMPTY_CHECKS, ...alleChecks[uc.id] }, uc.businessImpact)
+  return fallZellen({ ...EMPTY_CHECKS, ...alleChecks[uc.id] }, uc)
 }
 
 /** Erste noch offene Prüfung eines Falls, sonst null. */

@@ -464,7 +464,7 @@ export default function EuAiActPage() {
             <p className="text-sm font-semibold text-slate-700">Eigene Systeme stufen Sie am Anwendungsfall ein</p>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
               Der Risikoklassen-Check fragt nach einem konkreten System. Sie finden ihn im
-              Anwendungsfall unter <strong>Prüfungen zu diesem Fall</strong>. Hier stehen die Klassen und Pflichten dahinter.
+              Anwendungsfall unter den <strong>Prüfungen des Falls</strong>. Hier stehen die Klassen und Pflichten dahinter.
             </p>
           </div>
 

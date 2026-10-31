@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { nanoid } from 'nanoid'
 import { scopedGet, scopedSet } from '../../lib/mandantData'
+import StakeholderVorschlaege, { STAKEHOLDER_LISTE } from '../ui/StakeholderVorschlaege'
 import { getMandantType } from '../../store/mandantStore'
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -197,11 +198,13 @@ export function StakeholderFeld({ ucId, nummer, onStand }: { ucId?: string; numm
         </select>
         <input
           className={inputCls}
+          list={STAKEHOLDER_LISTE}
           value={entwurf}
           onChange={(e) => setEntwurf(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); hinzu() } }}
           placeholder={ROLLEN.find((r) => r.wert === rolle)?.frage}
         />
+        <StakeholderVorschlaege />
         <button
           type="button"
           onClick={hinzu}
