@@ -27,26 +27,6 @@ export const ALL_STEP_IDS: StepId[] = [
   'qa', 'data-integrity', 'change', 'enablement',
 ]
 
-// Which step IDs cover each route (a route is "done" if ANY of its steps is done)
-export const ROUTE_STEPS: Record<string, StepId[]> = {
-  '/strategy':     ['swot', 'vision', 'maturity', 'gap', 'strategie'],
-  '/maturity':     ['maturity'],
-  '/eu-ai-act':    ['eu-act-basics'],
-  '/dsgvo':        ['dsgvo'],
-  '/ethik':        ['ethics'],
-  '/governance':   ['governance', 'roles'],
-  '/stakeholders': ['stakeholders'],
-  '/use-cases':    ['usecases', 'score', 'eu-act'],
-  '/data':         ['data-integrity'],
-  '/risk':         ['risks'],
-  '/roadmap':      ['roadmap'],
-  '/roi':          ['roi'],
-  '/qa':           ['qa'],
-  '/change':       ['change'],
-  '/enablement':   ['enablement'],
-}
-
-
 // ── Umfang je Mandant ────────────────────────────────────────────────────
 //
 // Rechtsrahmen und Ethik sind eigene Kompetenz — die erarbeitet man einmal,

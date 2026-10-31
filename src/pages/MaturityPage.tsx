@@ -1,3 +1,4 @@
+import { useImSchritt } from '../lib/schrittFokus'
 import { useState, useEffect } from 'react'
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
@@ -135,6 +136,7 @@ const CustomTooltip = ({ active, payload }: any) => {
 }
 
 export default function MaturityPage({ eingebettet }: { eingebettet?: boolean } = {}) {
+  const imSchritt = useImSchritt()
   const user = useAuthStore((s) => s.user)
   const demoMode = useIsDemo()
   const mandantId = useMandantId()
@@ -229,7 +231,7 @@ export default function MaturityPage({ eingebettet }: { eingebettet?: boolean } 
       </div>
 
       {/* Radar + summary */}
-      <div className="bg-white rounded-xl shadow-md p-5 flex flex-col lg:flex-row items-center gap-6">
+      <div hidden={imSchritt && answered === 0} className="bg-white rounded-xl shadow-md p-5 flex flex-col lg:flex-row items-center gap-6">
         {/* Chart */}
         <div className="w-full lg:w-[420px] flex-shrink-0">
           <ResponsiveContainer width="100%" height={300}>

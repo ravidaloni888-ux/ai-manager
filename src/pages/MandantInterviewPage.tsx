@@ -366,7 +366,7 @@ export default function MandantInterviewPage() {
                     placeholder="Branche, Projektname oder Ansprechpartner" />
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Kundendaten bleiben ausschliesslich lokal in diesem Browser.
+                  Kundendaten liegen in diesem Browser und, solange Sie angemeldet sind, zusätzlich in der Datenbank.
                 </p>
               </>
             )}

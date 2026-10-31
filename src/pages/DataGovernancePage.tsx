@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useNavigate } from 'react-router-dom'
 import { VERFUEGBARKEIT_FRAGEN } from '../components/assessments/DatenverfuegbarkeitCheck'
 import FairPrinzipien from '../components/data/FairPrinzipien'
@@ -85,13 +86,14 @@ function DatenintegritaetTab() {
 // ── Page ─────────────────────────────────────────────────────────────────
 
 export default function DataGovernancePage() {
+  const imSchritt = useImSchritt()
   const navigate = useNavigate()
   const [tab, setTab] = useState<'integritaet' | 'qualitaet' | 'fair'>('integritaet')
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
       {/* Header */}
-      <div className="border-b-2 border-slate-800 pb-4">
+      <div hidden={imSchritt} className="border-b-2 border-slate-800 pb-4">
         <p className="text-xs font-mono tracking-widest text-slate-400 uppercase mb-1">KI-Beauftragte:r · Tag 15</p>
         <h1 className="text-2xl font-bold text-slate-800">Datenmanagement &amp; -Governance</h1>
         <p className="text-sm text-slate-500 mt-0.5">
@@ -100,7 +102,7 @@ export default function DataGovernancePage() {
       </div>
 
       {/* Der Kern der Datenarbeit — steht bewusst vor allem anderen */}
-      <div className="bg-slate-800 text-white rounded-xl px-6 py-5 space-y-3">
+      <div hidden={imSchritt} className="bg-slate-800 text-white rounded-xl px-6 py-5 space-y-3">
         <p className="text-[11px] font-mono uppercase tracking-widest text-slate-400">Der kritische Engpass</p>
         <h2 className="text-xl font-bold">Das Modell ist selten das Problem — die Daten schon</h2>
         <p className="text-sm text-slate-300 leading-relaxed">

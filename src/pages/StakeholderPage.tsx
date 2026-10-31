@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useIsDemo, useMandantId } from '../store/mandantStore'
 import { scopedKey } from '../lib/mandantData'
 
@@ -157,6 +158,7 @@ function sanitizeGenerated(raw: unknown[]): Omit<Stakeholder, 'id'>[] {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function StakeholderPage() {
+  const imSchritt = useImSchritt()
   const demoMode = useIsDemo()
   const mandantId = useMandantId()
   const demoModeRef = useRef(demoMode)
@@ -210,8 +212,8 @@ export default function StakeholderPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex-shrink-0 px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
-        <div>
+      <div className={`flex-shrink-0 px-6 py-3 bg-white border-b border-slate-200 flex items-center ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-lg font-bold text-slate-800">🦁 Stakeholder Zoo</h1>
           <p className="text-xs text-slate-400 mt-0.5">Mendelow-Matrix × Dangerous Animals of Product Management</p>
         </div>

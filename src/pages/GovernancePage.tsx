@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useGovernanceStore } from '../store/governanceStore'
 import { useUseCasesStore } from '../store/useCasesStore'
@@ -82,11 +83,13 @@ const WIZARD_TABS: Tab[] = ['richtlinie', 'roles']
 const TAB_LABEL: Record<string, string> = { richtlinie: 'KI-Richtlinie', roles: 'Verantwortlichkeiten' }
 
 export default function GovernancePage() {
+  const imSchritt = useImSchritt()
   const { search } = useLocation()
   const params = new URLSearchParams(search)
-  const fromWizard = params.get('from') === 'wizard'
-  const wizardTab = fromWizard ? WIZARD_TAB[params.get('step') ?? ''] : undefined
+  const wizardTab: Tab | undefined = WIZARD_TAB[params.get('step') ?? '']
   const [tab, setTab] = useState<Tab>(wizardTab ?? 'richtlinie')
+  // Im geführten Modus bleibt die Seite beim Schrittwechsel dieselbe Instanz
+  useEffect(() => { if (wizardTab) setTab(wizardTab) }, [wizardTab])
   const { data, loading, saving, init, save } = useGovernanceStore()
   const { useCases, init: initUseCases } = useUseCasesStore()
   const user = useAuthStore((s) => s.user)
@@ -127,8 +130,8 @@ export default function GovernancePage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div hidden={imSchritt && !user} className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-2xl font-bold text-slate-800">KI-Governance</h1>
           <p className="text-sm text-slate-500 mt-0.5">Strategische Planung · KI-Richtlinie · Datenschutz — K7.0069</p>
         </div>
@@ -144,13 +147,13 @@ export default function GovernancePage() {
       </div>
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 gap-4">
+      <div hidden={imSchritt} className="grid grid-cols-2 gap-4">
         <KpiCard label="Richtlinie ausgefüllt" value={`${richtCount} / 7`}   pct={richtCount / 7}   color="violet" />
         <KpiCard label="Rollen benannt"        value={`${rolesCount} / 5`}   pct={rolesCount / 5}   color="emerald"/>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1">
+      <div hidden={imSchritt} className="flex flex-wrap gap-1 bg-slate-100 rounded-xl p-1">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -174,7 +177,7 @@ export default function GovernancePage() {
         ))}
       </div>
 
-      <p className="text-[11px] text-slate-400 -mt-3">
+      <p hidden={imSchritt} className="text-[11px] text-slate-400 -mt-3">
         {wizardTab ? (
           <>
             Jetzt dran: <strong className="text-slate-500">{TAB_LABEL[wizardTab]}</strong>.

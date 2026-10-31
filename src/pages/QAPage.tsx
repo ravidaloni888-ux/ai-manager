@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useSearchParams } from 'react-router-dom'
 import BetriebsKpis from '../components/qa/BetriebsKpis'
 import Signalliste, { useOffeneSignale } from '../components/betrieb/Signalliste'
@@ -107,6 +108,7 @@ const TAB_IDS = ['generator', 'tests', 'ki', 'abnahme', 'betrieb', 'signale'] as
 type TabId = typeof TAB_IDS[number]
 
 export default function QAPage() {
+  const imSchritt = useImSchritt()
   // Der Reiter steht in der URL, nicht nur im Zustand — sonst lässt sich
   // nicht auf einen bestimmten verlinken, und im geführten Modus landet
   // man immer auf dem ersten. Aus der URL gelesen, nicht als Startwert
@@ -124,7 +126,7 @@ export default function QAPage() {
   return (
     <div className="p-6 space-y-6 max-w-4xl">
       {/* Header */}
-      <div className="border-b-2 border-slate-800 pb-4">
+      <div hidden={imSchritt} className="border-b-2 border-slate-800 pb-4">
         <p className="text-xs font-mono tracking-widest text-slate-400 uppercase mb-1">KI-Beauftragte:r · Tag 12</p>
         <h1 className="text-2xl font-bold text-slate-800">KI-Qualitätssicherung</h1>
         <p className="text-sm text-slate-500 mt-0.5">

@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import TheoryBlock from '../components/ui/TheoryBlock'
-import { useLocation } from 'react-router-dom'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -510,8 +510,7 @@ function DreistufenmodellSection() {
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export default function DsgvoPage() {
-  const { search } = useLocation()
-  const fromWizard = new URLSearchParams(search).get('from') === 'wizard'
+  const imSchritt = useImSchritt()
   const [activeTab, setActiveTab] = useState<'dreistufen' | 'articles'>('dreistufen')
 
   const tabs: { id: typeof activeTab; label: string }[] = [
@@ -522,7 +521,7 @@ export default function DsgvoPage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div>
+      <div hidden={imSchritt}>
         <h1 className="text-2xl font-bold text-slate-800">DSGVO & Datenschutz</h1>
         <p className="text-sm text-slate-500 mt-0.5">
           Rechtliche Grundlagen für den KI-Einsatz — Artikel-Referenz, Compliance-Checks und Entscheidungsmodell
@@ -530,7 +529,7 @@ export default function DsgvoPage() {
       </div>
 
       {/* Key metrics bar */}
-      <div className="grid grid-cols-3 gap-4">
+      <div hidden={imSchritt} className="grid grid-cols-3 gap-4">
         {[
           { label: 'Relevante Artikel', value: '6', sub: 'Art. 3 · 6 · 22 · 28 · 35 + §87 BetrVG' },
           { label: 'Dreistufenmodell', value: '3', sub: '3 Stufen zur Entscheidungsverantwortung' },
@@ -552,18 +551,9 @@ export default function DsgvoPage() {
               activeTab === t.id ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}>
             {t.label}
-            {fromWizard && t.id === 'dreistufen' && (
-              <span className="ml-1.5 text-[9px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded-full">nötig</span>
-            )}
           </button>
         ))}
       </div>
-
-      {fromWizard && (
-        <p className="text-[11px] text-slate-400 -mt-2">
-          Für den Assistenten-Schritt zählt der <strong className="text-slate-500">Dreistufen-Assistent</strong>. Die Compliance-Checks führen Sie später pro Anwendungsfall durch.
-        </p>
-      )}
 
       {/* Tab: Articles */}
       {activeTab === 'articles' && (

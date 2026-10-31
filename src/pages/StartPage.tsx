@@ -17,6 +17,8 @@ interface Step {
   detail: string
   /** Was genau einzutragen ist — die Punkte, die der geführte Modus abfragt */
   eingaben?: string[]
+  /** Fachlich vorausgesetzte Schritte — es wird gewarnt, nie gesperrt */
+  braucht?: StepId[]
   effort: string
   to: string
   cta: string
@@ -76,6 +78,7 @@ export const STEPS: Step[] = [
 
   {
     id: 'gap',
+    braucht: ['vision', 'maturity'],
     phase: 'Fundament',
     num: 4,
     title: 'Gap-Analyse — Lücke bestimmen',
@@ -93,6 +96,7 @@ export const STEPS: Step[] = [
 
   {
     id: 'strategie',
+    braucht: ['gap'],
     phase: 'Fundament',
     num: 5,
     title: 'Strategische Schwerpunkte festlegen',
@@ -156,6 +160,7 @@ export const STEPS: Step[] = [
   // ── Phase 3 · Governance & Stakeholder ──
   {
     id: 'governance',
+    braucht: ['dsgvo', 'ethics'],
     phase: 'Governance & Stakeholder',
     num: 6,
     title: 'KI-Governance-Richtlinie aufsetzen',
@@ -183,7 +188,7 @@ export const STEPS: Step[] = [
       'Ethik-Prüfer:in benennen',
     ],
     effort: '~20 Min.',
-    to: '/governance',
+    to: '/governance?step=roles',
     cta: 'Rollen zuweisen',
   },
   {
@@ -238,6 +243,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'score',
+    braucht: ['data-quality'],
     phase: 'Portfolio & Priorisierung',
     num: 11,
     title: 'Portfolio bewerten & priorisieren',
@@ -268,6 +274,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'project-plan',
+    braucht: ['eu-act'],
     phase: 'Portfolio & Priorisierung',
     num: 13,
     title: 'Compliance-Projektplan erstellen',
@@ -300,6 +307,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'roadmap',
+    braucht: ['score'],
     phase: 'Risiko & Investition',
     num: 16,
     title: 'Roadmap generieren',
@@ -364,6 +372,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'change',
+    braucht: ['stakeholders'],
     phase: 'Umsetzung & Betrieb',
     num: 19,
     title: 'Change-Widerstände diagnostizieren',
@@ -380,6 +389,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'enablement',
+    braucht: ['change'],
     phase: 'Umsetzung & Betrieb',
     num: 20,
     title: 'Team-Schulung planen',
@@ -715,7 +725,7 @@ export default function StartPage() {
       {/* Footer note */}
       <p className="text-xs text-slate-400 pb-2">
         Schritte können in beliebiger Reihenfolge abgeschlossen werden — die obige Sequenz spiegelt die fachlichen Abhängigkeiten wider.
-        Fortschritt wird automatisch im Browser gespeichert.
+        Fortschritt wird automatisch gespeichert, im Demo-Mandanten nicht.
       </p>
     </div>
   )

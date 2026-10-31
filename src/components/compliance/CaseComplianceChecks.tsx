@@ -321,17 +321,21 @@ function Art22Checker({ checked, setChecked }: {
 /** Alle drei Fall-Checks — einklappbar, Antworten bleiben am Anwendungsfall. */
 export type GroupKey = 'datengrundlage' | 'risiko' | 'datenschutz' | 'ethik' | 'schwelle' | 'plan'
 
-const GROUP_KEYS: GroupKey[] = ['datengrundlage', 'risiko', 'datenschutz', 'ethik', 'plan']
+export const GROUP_KEYS: GroupKey[] = ['datengrundlage', 'risiko', 'datenschutz', 'ethik', 'schwelle', 'plan']
 
 /** Alte Deep-Links zeigten auf die drei getrennten Datenprüfungen. */
-const ALTE_KEYS: Record<string, GroupKey> = {
+export const ALTE_KEYS: Record<string, GroupKey> = {
   verfuegbarkeit: 'datengrundlage', qualitaet: 'datengrundlage', fair: 'datengrundlage',
 }
 
 /** Alle Prüfungen zu einem Anwendungsfall — Antworten bleiben am Fall. */
 export default function CaseComplianceChecks(
-  { ucId, onChecks, offen = true, onToggle }:
-  { ucId?: string; onChecks?: (c: CaseChecks) => void; offen?: boolean; onToggle?: () => void },
+  { ucId, onChecks, offen = true, onToggle, imFokus = false, fokusGruppe = null }:
+  {
+    ucId?: string; onChecks?: (c: CaseChecks) => void; offen?: boolean; onToggle?: () => void
+    /** Fall-Modus: nur eine Gruppe zeigen, Stand und Wechsel liegen im Stepper */
+    imFokus?: boolean; fokusGruppe?: GroupKey | null
+  },
 ) {
   const [params] = useSearchParams()
   const gewuenscht = params.get('check') as GroupKey | null
@@ -471,66 +475,9 @@ export default function CaseComplianceChecks(
     setTimeout(() => document.getElementById(`schritt-${key}`)?.scrollIntoView({ block: 'start' }), 60)
   }
 
-  return (
-    <Sektion
-      id="fall-wizard"
-      nummer={4}
-      titel="Prüfungen & Plan" zusatz="· 5 Schritte"
-      offen={offen}
-      onToggle={onToggle ?? (() => {})}
-      stand={<StandZahl ist={doneCount} soll={groups.length} />}
-    >
-      <div className="-mx-5 -mt-4">
-        <div className="px-5 pb-3">
-          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-            <div className="h-full rounded-full bg-blue-500 transition-all duration-500"
-                 style={{ width: `${Math.round((doneCount / groups.length) * 100)}%` }} />
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2">
-            {persistent
-              ? 'Antworten werden automatisch zu diesem Anwendungsfall gespeichert.'
-              : 'Im Demo-Mandanten werden Antworten nicht gespeichert.'}
-            {' '}Orientierungshilfe, kein Ersatz für rechtliche Beratung.
-          </p>
-        </div>
-
-      <div className="flex items-start gap-4 border-t border-slate-100 pr-5">
-      <div className="min-w-0 flex-1 divide-y divide-slate-100">
-        {groups.map((g, gi) => {
-          const isOpen = openGroup === g.key
-          return (
-            <div key={g.key} id={`schritt-${g.key}`} className="scroll-mt-2">
-              <button
-                type="button"
-                onClick={() => setOpenGroup(isOpen ? null : g.key)}
-                className="w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors text-left"
-              >
-                {/* Runde Nummer = Schritt. Die Sektion darüber hat eine eckige.
-                    Abgeschlossen ist nicht dasselbe wie in Ordnung — ein K.-o.
-                    beendet den Schritt, verdient aber kein grünes Häkchen. */}
-                <span className={`w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-bold ${
-                  g.done ? (g.ton === 'stopp' ? 'bg-red-500 text-white' : 'bg-emerald-500 text-white')
-                  : isOpen ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
-                }`}>
-                  {g.done ? '✓' : gi + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-slate-800 leading-tight">{g.title}</p>
-                  <p className="text-[11px] text-slate-400 leading-tight mt-0.5">{g.hint}</p>
-                </div>
-                {g.status && (
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${TON[g.ton].flaeche} ${TON[g.ton].schrift}`}>
-                    {g.status}
-                  </span>
-                )}
-                <svg className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                     fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-                </svg>
-              </button>
-
-              {isOpen && (
-                <div className="px-5 pb-5 bg-slate-50/50">
+  const inhaltVon = (key: GroupKey) => {
+    const g = { key }
+    return (
                   <div className="space-y-4">
                     {g.key === 'risiko' && (
                       <>
@@ -635,6 +582,85 @@ export default function CaseComplianceChecks(
                     )}
                     {g.key === 'plan' && <ProjectPlanContent ucid={ucId ?? null} />}
                   </div>
+    )
+  }
+
+  // Bleibt im Fall-Modus eingehängt: die Nachweise brauchen den Stand auch,
+  // wenn gerade ein anderer Teil des Falls offen ist.
+  if (imFokus) {
+    if (!fokusGruppe) return null
+    return (
+      <Sektion id="fall-wizard" titel="" offen onToggle={() => {}} fokus>
+        {inhaltVon(fokusGruppe)}
+        <p className="text-[11px] text-slate-400">
+          {persistent ? 'Antworten werden automatisch gespeichert.' : 'Im Demo-Mandanten werden Antworten nicht gespeichert.'}
+          {' '}Orientierungshilfe, kein Ersatz für rechtliche Beratung.
+        </p>
+      </Sektion>
+    )
+  }
+
+  return (
+    <Sektion
+      id="fall-wizard"
+      nummer={4}
+      titel="Prüfungen & Plan" zusatz={`· ${groups.length} Schritte`}
+      offen={offen}
+      onToggle={onToggle ?? (() => {})}
+      stand={<StandZahl ist={doneCount} soll={groups.length} />}
+    >
+      <div className="-mx-5 -mt-4">
+        <div className="px-5 pb-3">
+          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div className="h-full rounded-full bg-blue-500 transition-all duration-500"
+                 style={{ width: `${Math.round((doneCount / groups.length) * 100)}%` }} />
+          </div>
+          <p className="text-[11px] text-slate-400 mt-2">
+            {persistent
+              ? 'Antworten werden automatisch zu diesem Anwendungsfall gespeichert.'
+              : 'Im Demo-Mandanten werden Antworten nicht gespeichert.'}
+            {' '}Orientierungshilfe, kein Ersatz für rechtliche Beratung.
+          </p>
+        </div>
+
+      <div className="flex items-start gap-4 border-t border-slate-100 pr-5">
+      <div className="min-w-0 flex-1 divide-y divide-slate-100">
+        {groups.map((g, gi) => {
+          const isOpen = openGroup === g.key
+          return (
+            <div key={g.key} id={`schritt-${g.key}`} className="scroll-mt-2">
+              <button
+                type="button"
+                onClick={() => setOpenGroup(isOpen ? null : g.key)}
+                className="w-full flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors text-left"
+              >
+                {/* Runde Nummer = Schritt. Die Sektion darüber hat eine eckige.
+                    Abgeschlossen ist nicht dasselbe wie in Ordnung — ein K.-o.
+                    beendet den Schritt, verdient aber kein grünes Häkchen. */}
+                <span className={`w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-bold ${
+                  g.done ? (g.ton === 'stopp' ? 'bg-red-500 text-white' : 'bg-emerald-500 text-white')
+                  : isOpen ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                }`}>
+                  {g.done ? '✓' : gi + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-800 leading-tight">{g.title}</p>
+                  <p className="text-[11px] text-slate-400 leading-tight mt-0.5">{g.hint}</p>
+                </div>
+                {g.status && (
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${TON[g.ton].flaeche} ${TON[g.ton].schrift}`}>
+                    {g.status}
+                  </span>
+                )}
+                <svg className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                     fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                </svg>
+              </button>
+
+              {isOpen && (
+                <div className="px-5 pb-5 bg-slate-50/50">
+                  {inhaltVon(g.key)}
 
                   {g.key !== 'plan' && (
                     <div className="flex justify-end pt-4">

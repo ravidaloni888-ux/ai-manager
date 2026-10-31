@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useUseCasesStore } from '../store/useCasesStore'
 import CanvasForm from '../components/canvas/CanvasForm'
+import type { FallModus } from '../components/canvas/CanvasForm'
 import NewCaseWizard from '../components/canvas/NewCaseWizard'
 
 interface Props {
@@ -15,9 +16,11 @@ interface Props {
   onAngelegt?: (id: string) => void
   /** Abbrechen im ersten Schritt der Anlage */
   onAbbrechen?: () => void
+  /** Geführter Modus: Stepper statt Akkordeon */
+  fallModus?: FallModus
 }
 
-export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, onAngelegt, onAbbrechen }: Props = {}) {
+export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, onAngelegt, onAbbrechen, fallModus }: Props = {}) {
   const routeParams = useParams<{ id: string }>()
   const [params] = useSearchParams()
   const getById = useUseCasesStore((s) => s.getById)
@@ -32,7 +35,7 @@ export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, 
   // den Effekt neu auf und der Timer kommt nie zum Zug.
   const gefunden = !!existing
   useEffect(() => {
-    if (!check || !gefunden) return
+    if (!check || !gefunden || fallModus) return
     const ziel = check === 'bewertung' ? 'bewertung' : 'fall-wizard'
 
     // Die Unterkomponenten rendern verzögert — auf das Element warten,
@@ -49,21 +52,21 @@ export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, 
       }
     }, 100)
     return () => window.clearInterval(timer)
-  }, [check, gefunden, id])
+  }, [check, gefunden, id, fallModus])
 
   // Neu anlegen läuft über den Wizard — der fragt alles ab, was der Plan braucht
   if (!existing) {
     return (
-      <div className={eingebettet ? 'max-w-3xl' : 'p-6 max-w-3xl mx-auto'}>
+      <div className={eingebettet ? 'max-w-4xl mx-auto' : 'p-6 max-w-3xl mx-auto'}>
         <NewCaseWizard onAngelegt={onAngelegt} onAbbrechen={onAbbrechen} />
       </div>
     )
   }
 
   return (
-    <div className={eingebettet ? 'max-w-4xl' : 'p-6 max-w-4xl mx-auto'}>
+    <div className={eingebettet ? (fallModus ? 'max-w-4xl mx-auto' : 'max-w-4xl') : 'p-6 max-w-4xl mx-auto'}>
       {/* Der To-do-Plan lebt im Fall-Wizard — kein eigener Block mehr */}
-      <CanvasForm existing={existing} />
+      <CanvasForm existing={existing} fallModus={fallModus} />
     </div>
   )
 }

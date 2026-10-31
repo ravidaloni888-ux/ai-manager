@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useNavigate } from 'react-router-dom'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -7,6 +8,7 @@ import {
 import { useUseCasesStore } from '../store/useCasesStore'
 
 export default function RoiPage() {
+  const imSchritt = useImSchritt()
   const { useCases } = useUseCasesStore()
   const navigate = useNavigate()
 
@@ -53,7 +55,7 @@ export default function RoiPage() {
   return (
     <div className="p-6 space-y-6 max-w-4xl">
       {/* Header */}
-      <div>
+      <div hidden={imSchritt}>
         <h1 className="text-2xl font-bold text-slate-800">ROI Calculator</h1>
         <p className="text-sm text-slate-500 mt-0.5">Linked to your AI use cases — adjust assumptions and see the return.</p>
       </div>

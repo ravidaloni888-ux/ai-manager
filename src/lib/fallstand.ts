@@ -95,3 +95,31 @@ export function fallStand(checks: CaseChecks): GruppenStand[] {
       status: '', ton: 'neutral', done: false },
   ]
 }
+
+export interface FallZelle {
+  done: boolean
+  /** Etwas ist beantwortet, aber der Teil ist noch nicht fertig */
+  begonnen: boolean
+  ton: Ton
+  status: string
+}
+
+/**
+ * Stand aller Prüfungen eines Falls je Schlüssel — für Matrix und Stepper,
+ * damit beide dasselbe behaupten. Der To-do-Plan wird nicht gespeichert: Mehr
+ * als „kann erzeugt werden" lässt sich über ihn nicht sagen, sobald die
+ * Risikoklasse steht. Ein Häkchen wäre eine Behauptung.
+ */
+export function fallZellen(checks: CaseChecks, businessImpact?: number): Record<string, FallZelle> {
+  const zellen: Record<string, FallZelle> = {}
+  const stand = fallStand(checks)
+  const risikoFertig = stand.find((g) => g.key === 'risiko')?.done ?? false
+  for (const g of stand) {
+    zellen[g.key] = g.key === 'plan'
+      ? { done: false, begonnen: risikoFertig, ton: 'neutral', status: risikoFertig ? 'kann erzeugt werden' : '' }
+      : { done: g.done, begonnen: !g.done && !!g.status, ton: g.ton, status: g.status }
+  }
+  const bewertet = typeof businessImpact === 'number'
+  zellen.bewertung = { done: bewertet, begonnen: false, ton: 'neutral', status: bewertet ? `Geschäftsnutzen ${businessImpact}/10` : '' }
+  return zellen
+}

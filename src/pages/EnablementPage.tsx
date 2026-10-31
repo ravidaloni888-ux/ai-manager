@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useEnablementStore } from '../store/enablementStore'
 import { useAuthStore } from '../store/authStore'
 import SchulungsbedarfWizard from '../components/enablement/SchulungsbedarfWizard'
@@ -582,6 +583,7 @@ function SchulungskonzeptTab() {
 }
 
 export default function EnablementPage() {
+  const imSchritt = useImSchritt()
   const [tab, setTab] = useState<'bedarf' | 'map' | 'library' | 'konzept'>('map')
   const { data, loading, saving, init, setStatus, save } = useEnablementStore()
   const user = useAuthStore(s => s.user)
@@ -601,8 +603,8 @@ export default function EnablementPage() {
   return (
     <div className="px-6 py-6 max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div hidden={imSchritt && !user} className={`flex items-start gap-4 ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-xl font-bold text-slate-900">Enablement & Coaching</h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Step 4 · Train employees — 7 core topics from the AI deployment framework
@@ -620,7 +622,7 @@ export default function EnablementPage() {
       </div>
 
       {/* KPIs */}
-      {tab === 'map' && (
+      {tab === 'map' && !imSchritt && (
         <div className="grid grid-cols-3 gap-4">
           <div className="bg-white rounded-xl p-4 border border-slate-200 space-y-2">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Overall Readiness</p>

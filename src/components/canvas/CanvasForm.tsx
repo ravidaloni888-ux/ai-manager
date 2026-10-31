@@ -1,5 +1,9 @@
-import { useState, useEffect } from 'react'
-import CaseComplianceChecks from '../compliance/CaseComplianceChecks'
+import { useState, useEffect, useRef } from 'react'
+import CaseComplianceChecks, { EMPTY_CHECKS, GROUP_KEYS, ALTE_KEYS } from '../compliance/CaseComplianceChecks'
+import type { GroupKey } from '../compliance/CaseComplianceChecks'
+import { fallZellen } from '../../lib/fallstand'
+import type { FallZelle } from '../../lib/fallstand'
+import { TON } from '../ui/Pruefung'
 import KpiFelder from './KpiFelder'
 import { Sektion, StandZahl } from '../ui/Sektion'
 import { StakeholderFeld, AbhaengigkeitenFeld } from './CanvasZusatz'
@@ -25,6 +29,7 @@ import { deriveAIRisks } from '../../lib/deriveRisks'
 
 interface Props {
   existing?: AIUseCase
+  fallModus?: FallModus
 }
 
 type FormData = Omit<AIUseCase, 'id' | 'priorityScore' | 'createdAt' | 'updatedAt'>
@@ -206,7 +211,23 @@ const DOKU_FELDER: {
     platzhalter: 'Versionierung, Änderungsprotokoll, Release-Prozess…' },
 ]
 
-export default function CanvasForm({ existing }: Props) {
+export interface FallModus {
+  /** Aktiver Teil des Falls — Prüfgruppe oder Canvas-Abschnitt */
+  teil: string | null
+  /** Für dieses Mandat geltende Prüfungen, in Reihenfolge */
+  pruefungen: string[]
+  onTeil: (teil: string) => void
+  onVerlassen: () => void
+  naechsterFall?: { titel: string; waehlen: () => void } | null
+}
+
+const TEIL_LABEL: Record<string, string> = {
+  grund: 'Grunddaten', beschreiben: 'Beschreibung', datengrundlage: 'Datengrundlage', bewertung: 'Bewertung',
+  risiko: 'Risikoklasse', datenschutz: 'Datenschutz', ethik: 'Ethik', schwelle: 'Schwellenwert',
+  plan: 'To-do-Plan', nachweise: 'Nachweise', doku: 'Dokumentation',
+}
+
+export default function CanvasForm({ existing, fallModus }: Props) {
   const navigate = useNavigate()
   const { addUseCase, updateUseCase, deleteUseCase } = useUseCasesStore()
   const { add: addRisk } = useRiskStore()
@@ -241,6 +262,7 @@ export default function CanvasForm({ existing }: Props) {
   /** Aus den Nachweisen zurück zu der Prüfung, die den Nachweis liefert. */
   const sprungZu = (gruppe: string) => {
     const n = new URLSearchParams(suchParams)
+    if (fallModus) { fallModus.onTeil(gruppe); return }
     n.set('check', gruppe)
     setSuchParams(n, { replace: true })
     setOffen((p) => ({ ...p, pruefungen: true }))
@@ -286,7 +308,7 @@ export default function CanvasForm({ existing }: Props) {
     docVersioning: '',
   }
 
-  const { register, handleSubmit, reset, control, setValue, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, reset, control, setValue, getValues, formState: { errors, isDirty } } = useForm<FormData>({
     defaultValues,
   })
 
@@ -306,7 +328,7 @@ export default function CanvasForm({ existing }: Props) {
     Number(watched.expectedBenefitK ?? 0),
   )
 
-  const onSubmit = (data: FormData) => {
+  const speichere = (data: FormData) => {
     const now = new Date().toISOString()
     const uc: AIUseCase = {
       ...data,
@@ -330,13 +352,32 @@ export default function CanvasForm({ existing }: Props) {
     }
     if (existing) {
       updateUseCase(uc)
-      navigate('/use-cases')
+      if (!fallModus) navigate('/use-cases')
     } else {
       addUseCase(uc)
       deriveAIRisks(uc).forEach((r) => addRisk(r))
       setSavedId(uc.id)
     }
   }
+
+  // Fall-Modus: Es gibt keinen Speichern-Knopf. Gespeichert wird beim
+  // Weitergehen und beim Verlassen, damit nichts verloren geht.
+  const imFall = !!fallModus && !!existing
+  const autoSpeichern = useRef(() => {})
+  autoSpeichern.current = () => {
+    if (!imFall || !isDirty) return
+    const daten = getValues()
+    if (String(daten.title ?? '').trim()) speichere(daten)
+  }
+  const teilAktiv: string | null = imFall
+    ? (fallModus?.teil ? ALTE_KEYS[fallModus.teil] ?? fallModus.teil : 'grund')
+    : null
+  useEffect(() => {
+    if (!imFall) return
+    autoSpeichern.current()
+    document.querySelector('[data-guide-main]')?.scrollTo({ top: 0 })
+  }, [teilAktiv, imFall])
+  useEffect(() => () => autoSpeichern.current(), [])
 
   const currentStatus = watched.status ?? 'Idea'
   const currentApproach = watched.aiApproach ?? 'Supervised Learning'
@@ -427,10 +468,51 @@ export default function CanvasForm({ existing }: Props) {
   return (
     <>
       {/* Screen form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="no-print space-y-8">
+      <form onSubmit={handleSubmit(speichere)} className={`no-print ${imFall ? 'space-y-4' : 'space-y-8'}`}>
+
+        {imFall && fallModus && (() => {
+          const zellen = fallZellen(fallChecks ?? EMPTY_CHECKS, existing?.businessImpact)
+          const standVon = (k: string): FallZelle => zellen[k] ?? (
+            k === 'grund' ? { done: !!String(watched.title ?? '').trim(), begonnen: false, ton: 'neutral', status: '' }
+            : k === 'beschreiben' ? { done: beschriebenCount >= 8, begonnen: beschriebenCount > 0, ton: 'neutral', status: `${beschriebenCount}/8` }
+            : k === 'nachweise' ? { done: nachweisCount >= 5, begonnen: nachweisCount > 0, ton: 'neutral', status: `${nachweisCount}/5` }
+            : { done: dokuCount >= 7, begonnen: dokuCount > 0, ton: 'neutral', status: `${dokuCount}/7` }
+          )
+          // Reihenfolge wie im Programm: Daten vor Bewertung, Plan vor den Nachweisen
+          const teile = ['grund', 'beschreiben', ...fallModus.pruefungen, 'nachweise', 'doku']
+          return (
+            <nav aria-label="Teile dieses Falls" className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-1 rounded-xl bg-white/95 backdrop-blur px-2 py-2 shadow-sm">
+              {teile.map((k, i) => {
+                const z = standVon(k)
+                const aktiv = k === teilAktiv
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-current={aktiv ? 'step' : undefined}
+                    title={z.status || undefined}
+                    onClick={() => fallModus.onTeil(k)}
+                    className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      aktiv ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
+                      z.done ? `${TON[z.ton === 'neutral' ? 'ok' : z.ton].voll}`
+                      : z.begonnen ? 'bg-amber-400 text-white'
+                      : aktiv ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                    }`}>
+                      {z.done ? (z.ton === 'stopp' ? '!' : '✓') : i + 1}
+                    </span>
+                    {TEIL_LABEL[k]}
+                  </button>
+                )
+              })}
+            </nav>
+          )
+        })()}
 
         {/* Header */}
-        <div className="flex items-start justify-between">
+        <div hidden={imFall} className="flex items-start justify-between">
           <div>
             <h1 className="text-xl font-bold text-slate-800">
               {existing ? 'Anwendungsfall bearbeiten' : 'Neuer Anwendungsfall'}
@@ -467,7 +549,7 @@ export default function CanvasForm({ existing }: Props) {
                 <span className="text-xs text-red-700 font-medium">Wirklich löschen?</span>
                 <button
                   type="button"
-                  onClick={() => { deleteUseCase(existing.id); navigate('/use-cases') }}
+                  onClick={() => { deleteUseCase(existing.id); if (fallModus) fallModus.onVerlassen(); else navigate('/use-cases') }}
                   className="text-xs bg-red-600 text-white px-2 py-1 rounded font-semibold hover:bg-red-700 transition-colors"
                 >
                   Ja, löschen
@@ -499,6 +581,7 @@ export default function CanvasForm({ existing }: Props) {
 
         {/* ① Grunddaten — wer, was, welche Phase */}
         <Sektion
+          fokus={imFall ? teilAktiv === 'grund' : undefined}
           nummer={1}
           titel="Grunddaten" offen={offen.grund} onToggle={() => klapp('grund')}
           stand={<span className="text-[11px] text-slate-400 truncate max-w-[220px]">
@@ -583,6 +666,7 @@ export default function CanvasForm({ existing }: Props) {
 
         {/* ② Das Vorhaben beschreiben */}
         <Sektion
+          fokus={imFall ? teilAktiv === 'beschreiben' : undefined}
           nummer={2}
           titel="Vorhaben beschreiben" zusatz="· 10 Elemente"
           offen={offen.beschreiben} onToggle={() => klapp('beschreiben')}
@@ -704,6 +788,7 @@ export default function CanvasForm({ existing }: Props) {
 
         {/* ③ Portfolio-Bewertung — der Score steht im Kopf */}
         <Sektion
+          fokus={imFall ? teilAktiv === 'bewertung' : undefined}
           id="bewertung"
           nummer={3}
           titel="Portfolio-Bewertung" zusatz="· 4 Kriterien"
@@ -790,11 +875,14 @@ export default function CanvasForm({ existing }: Props) {
             onChecks={setFallChecks}
             offen={offen.pruefungen}
             onToggle={() => klapp('pruefungen')}
+            imFokus={imFall}
+            fokusGruppe={GROUP_KEYS.includes(teilAktiv as GroupKey) ? teilAktiv as GroupKey : null}
           />
         )}
 
         {/* ⑤ Nachweise — bestätigt, was in den Prüfungen erarbeitet wurde */}
         <Sektion
+          fokus={imFall ? teilAktiv === 'nachweise' : undefined}
           nummer={5}
           titel="Compliance-Nachweise" zusatz="· abgeleitet"
           offen={offen.nachweise} onToggle={() => klapp('nachweise')}
@@ -845,6 +933,7 @@ export default function CanvasForm({ existing }: Props) {
 
         {/* ⑥ Dokumentation — der formale Nachweis, meist zuletzt */}
         <Sektion
+          fokus={imFall ? teilAktiv === 'doku' : undefined}
           nummer={6}
           titel="Dokumentation" zusatz="· für Audit und Anhang IV"
           offen={offen.doku} onToggle={() => klapp('doku')}
@@ -893,7 +982,7 @@ export default function CanvasForm({ existing }: Props) {
         </Sektion>
 
         {/* Priority Score — below portfolio scoring */}
-        <div className="bg-[#1a2538] rounded-xl p-5 flex items-center gap-6 text-white">
+        <div hidden={imFall && teilAktiv !== 'bewertung'} className="bg-[#1a2538] rounded-xl p-5 flex items-center gap-6 text-white">
           <div className="text-center min-w-[80px]">
             <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Prioritätsscore</p>
             <p className={`text-4xl font-bold ${scoreColor(liveScore)}`}>{liveScore}</p>
@@ -922,7 +1011,66 @@ export default function CanvasForm({ existing }: Props) {
         </div>
 
         {/* Bottom actions */}
-        <div className="flex justify-end gap-2 pb-8">
+        {imFall && fallModus && (() => {
+          const teile = ['grund', 'beschreiben', ...fallModus.pruefungen, 'nachweise', 'doku']
+          const i = teile.indexOf(teilAktiv ?? 'grund')
+          const vor = i > 0 ? teile[i - 1] : null
+          const nach = i < teile.length - 1 ? teile[i + 1] : null
+          const titelFehlt = !String(watched.title ?? '').trim()
+          return (
+            <>
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => window.print()} className="text-xs text-slate-400 hover:text-slate-600 px-2 py-1">
+                  Als PDF drucken
+                </button>
+                {confirmDelete ? (
+                  <span className="flex items-center gap-2 text-xs text-red-700">
+                    Wirklich löschen?
+                    <button type="button" onClick={() => { deleteUseCase(existing!.id); fallModus.onVerlassen() }} className="font-semibold underline">Ja</button>
+                    <button type="button" onClick={() => setConfirmDelete(false)} className="text-slate-500">Nein</button>
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDelete(true)} className="text-xs text-slate-400 hover:text-red-600 px-2 py-1">
+                    Fall löschen
+                  </button>
+                )}
+              </div>
+              <div className="sticky bottom-0 z-10 -mx-6 flex items-center gap-3 border-t border-slate-200 bg-white/95 backdrop-blur px-6 py-3">
+                <button
+                  type="button"
+                  disabled={!vor}
+                  onClick={() => vor && fallModus.onTeil(vor)}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
+                >
+                  ← Zurück
+                </button>
+                <span className={`min-w-0 truncate text-[11px] ${titelFehlt ? 'text-red-600' : 'text-slate-400'}`}>
+                  {titelFehlt ? 'Der Titel fehlt, ohne ihn wird nicht gespeichert.' : 'Wird beim Weitergehen automatisch gespeichert.'}
+                </span>
+                <div className="ml-auto flex flex-shrink-0 items-center gap-2">
+                  {fallModus.naechsterFall && (
+                    <button
+                      type="button"
+                      onClick={fallModus.naechsterFall.waehlen}
+                      className="max-w-[260px] truncate px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                    >
+                      Nächster offener Fall: {fallModus.naechsterFall.titel}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => (nach ? fallModus.onTeil(nach) : fallModus.onVerlassen())}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500"
+                  >
+                    {nach ? `Weiter: ${TEIL_LABEL[nach]} →` : 'Fertig, zur Übersicht'}
+                  </button>
+                </div>
+              </div>
+            </>
+          )
+        })()}
+
+        <div hidden={imFall} className="flex justify-end gap-2 pb-8">
           <button
             type="button"
             onClick={() => navigate(-1)}

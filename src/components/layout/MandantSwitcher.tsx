@@ -127,7 +127,7 @@ export default function MandantSwitcher() {
                 {m.id !== HUB_ID && m.id !== DEMO_ID && (
                   <button
                     onClick={() => {
-                      if (confirm(`Mandat "${m.name}" mit allen lokal gespeicherten Daten löschen?`)) {
+                      if (confirm(`Mandat "${m.name}" mit allen Daten löschen? Das betrifft diesen Browser und, falls Sie angemeldet sind, auch die Datenbank.`)) {
                         removeClient(m.id)
                         reloadAll()
                       }

@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useNavigate } from 'react-router-dom'
 import { useUseCasesStore } from '../store/useCasesStore'
 import { useStrategyStore } from '../store/strategyStore'
@@ -490,6 +491,7 @@ function HorizonTool({ useCases, navigate }: { useCases: AIUseCase[]; navigate: 
 }
 
 export default function RoadmapPage() {
+  const imSchritt = useImSchritt()
   const { useCases } = useUseCasesStore()
   const { data: strategy } = useStrategyStore()
   const mandantId = useMandantId()
@@ -556,8 +558,8 @@ export default function RoadmapPage() {
   return (
     <div className="p-6 space-y-5 min-h-full">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-2xl font-bold text-slate-800">Roadmap Generator</h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {tab === 'plan'

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import AppShell from './components/layout/AppShell'
 import DashboardPage from './pages/DashboardPage'
@@ -33,6 +33,7 @@ import LoginPage from './pages/LoginPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import { useUseCasesStore } from './store/useCasesStore'
 import { useAuthStore } from './store/authStore'
+import { getMandantType, useMandantStore, allMandanten } from './store/mandantStore'
 import { migrateLegacyKeys } from './lib/mandantData'
 import { synchronisiereBeimStart } from './lib/mandantHydrate'
 
@@ -50,8 +51,12 @@ function Spinner() {
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user)
   const authLoading = useAuthStore((s) => s.loading)
+  // Nur das eigene Haus liegt in der Datenbank hinter der Anmeldung. Demo
+  // speichert nichts, Kundenmandate liegen ohne Anmeldung nur im Browser.
+  const activeId = useMandantStore((s) => s.activeId)
+  const istEigenesHaus = allMandanten().find((m) => m.id === activeId)?.type === 'internal'
   if (authLoading) return <Spinner />
-  if (!user) return <Navigate to="/login" replace />
+  if (!user && istEigenesHaus) return <Navigate to="/login" replace />
   return <>{children}</>
 }
 
@@ -81,6 +86,18 @@ function AppRoutes() {
   }, [authLoading, user])
 
   useEffect(() => { if (mandantSyncFertig) initData() }, [initData, mandantSyncFertig])
+
+  // Die Fälle des eigenen Hauses sind nur angemeldet lesbar: Nach dem Anmelden
+  // neu laden, nach dem Abmelden nichts davon im Speicher lassen.
+  const resetCases = useUseCasesStore((s) => s.resetStore)
+  const userId = user?.id ?? null
+  const letzterUser = useRef(userId)
+  useEffect(() => {
+    const gewechselt = letzterUser.current !== userId
+    if (authLoading || !mandantSyncFertig) { letzterUser.current = userId; return }
+    letzterUser.current = userId
+    if (gewechselt && getMandantType() === 'internal') { resetCases(); void initData() }
+  }, [userId, authLoading, mandantSyncFertig, resetCases, initData])
 
   if (authLoading || !mandantSyncFertig || dataLoading) return <Spinner />
 

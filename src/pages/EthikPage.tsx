@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 // ── Static data ───────────────────────────────────────────────────────────────
@@ -91,12 +92,13 @@ function FastBadge({ dim }: { dim: 'F' | 'A' | 'S' | 'T' }) {
 }
 
 export default function EthikPage() {
+  const imSchritt = useImSchritt()
   const [activeTab, setActiveTab] = useState<'frameworks' | 'cases' | 'fairness'>('frameworks')
 
   return (
     <div className="p-6 space-y-8 max-w-4xl">
       {/* Header */}
-      <div className="border-b-2 border-slate-800 pb-4 flex items-end justify-between gap-4">
+      <div hidden={imSchritt} className="border-b-2 border-slate-800 pb-4 flex items-end justify-between gap-4">
         <div>
           <p className="text-xs font-mono tracking-widest text-slate-400 uppercase mb-1">KI-Beauftragte:r · Tag 11</p>
           <h1 className="text-2xl font-bold text-slate-800 leading-tight">

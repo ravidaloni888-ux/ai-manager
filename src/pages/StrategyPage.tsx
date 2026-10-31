@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useLocation } from 'react-router-dom'
 import { useNavigate } from 'react-router-dom'
 import { nanoid } from 'nanoid'
@@ -83,13 +84,13 @@ const PRIORITY_OPTS: { value: StrategyFocusArea['priority']; label: string; cls:
 ]
 
 export default function StrategyPage() {
+  const imSchritt = useImSchritt()
   const { data, loading, saving, init, save } = useStrategyStore()
   const { useCases } = useUseCasesStore()
   const user = useAuthStore((s) => s.user)
   const istDemo = useIsDemo()
   const mandantId = useMandantId()
-  const { search, pathname } = useLocation()
-  const fromWizard = new URLSearchParams(search).get('from') === 'wizard'
+  const { pathname } = useLocation()
   const [suchParams, setSuchParams] = useSearchParams()
   // Im geführten Modus heisst der Parameter 'step'. Die IDs sind bis auf
   // den Strategieschritt deckungsgleich — der zeigt auf die Schwerpunkte.
@@ -159,8 +160,8 @@ export default function StrategyPage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div hidden={imSchritt && !user} className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-2xl font-bold text-slate-800">KI-Strategie</h1>
           <p className="text-sm text-slate-500 mt-0.5">SWOT · Vision · Reifegrad · Gap · Schwerpunkte — K7.0069</p>
         </div>
@@ -176,7 +177,7 @@ export default function StrategyPage() {
       </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-5 gap-4">
+      <div hidden={imSchritt} className="grid grid-cols-5 gap-4">
         <KpiCard icon="🎯" label="Vision"        value={visionFilled ? '✓ Gesetzt' : '— Leer'} ok={visionFilled} />
         <KpiCard icon="📊" label="Reifegrad"     value={reifeBeantwortet > 0 ? `${reifeBeantwortet} / 18` : '— Offen'} ok={reifeBeantwortet >= 18} />
         <KpiCard icon="🎚️" label="Schwerpunkte" value={`${focusSet} / 8`}                    ok={focusSet >= 4} />
@@ -184,8 +185,8 @@ export default function StrategyPage() {
         <KpiCard icon="📌" label="KPIs verfolgt" value={`${kpiCount}`}                        ok={kpiCount > 0} />
       </div>
 
-      {/* Tabs */}
-      <div className="space-y-1.5">
+      {/* Tabs — im Schritt entspricht jeder Reiter einem eigenen Schritt */}
+      <div hidden={imSchritt} className="space-y-1.5">
         <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit">
           {TABS.map((t) => (
             <button
@@ -196,17 +197,9 @@ export default function StrategyPage() {
               }`}
             >
               {t.label}
-              {fromWizard && t.id === 'vision' && (
-                <span className="text-[9px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded-full">nötig</span>
-              )}
             </button>
           ))}
         </div>
-        {fromWizard && (
-          <p className="text-[11px] text-slate-400">
-            Für den Assistenten-Schritt zählt nur <strong className="text-slate-500">KI-Vision</strong>. Schwerpunkte, Timeline und Investitionen können Sie später ergänzen.
-          </p>
-        )}
       </div>
 
       {/* Tab content */}
@@ -218,6 +211,8 @@ export default function StrategyPage() {
         <div className="space-y-5">
           <StrategieErgebnis strategie={local} />
           <FocusTab local={local} setLocal={setLocal} readonly={!user} />
+          {/* Der Schritt fragt auch Budget und Kennzahlen ab — die stehen in diesem Reiter */}
+          {imSchritt && <InvestmentTab local={local} setLocal={setLocal} readonly={!user} useCases={useCases} />}
         </div>
       )}
       {tab === 'roadmap'    && <RoadmapTab    useCases={useCases} />}

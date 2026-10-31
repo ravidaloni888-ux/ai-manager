@@ -9,7 +9,7 @@ import React from 'react'
  * auf welcher Ebene man gerade ist.
  */
 export function Sektion({
-  id, nummer, titel, zusatz, stand, offen, onToggle, children,
+  id, nummer, titel, zusatz, stand, offen, onToggle, children, fokus,
 }: {
   id?: string
   /** Stelle im Canvas — macht die Reihenfolge sichtbar */
@@ -20,7 +20,13 @@ export function Sektion({
   offen: boolean
   onToggle: () => void
   children: React.ReactNode
+  /** Fall-Modus: true zeigt nur den Inhalt ohne Kopf, false blendet die Sektion aus */
+  fokus?: boolean
 }) {
+  if (fokus === false) return null
+  if (fokus === true) {
+    return <section id={id} className="bg-white rounded-xl shadow-md p-5 space-y-4">{children}</section>
+  }
   return (
     // Kein overflow-hidden hier: das bricht position:sticky für alles darin
     // (der Fall-Wizard braucht das für seine Schritt-Leiste). Die Ecken

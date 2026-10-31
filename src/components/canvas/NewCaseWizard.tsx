@@ -95,7 +95,10 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
   const [strategicFit, setStrategicFit] = useState(5)
   const [urgency, setUrgency] = useState(5)
 
-  const idx = ORDER.indexOf(step)
+  // Was das Firmenprofil schon weiss, wird nicht erneut gefragt
+  const [rolleAendern, setRolleAendern] = useState(false)
+  const reihenfolge = ORDER.filter((s) => s !== 'iso' || profil.iso42001 === undefined)
+  const idx = reihenfolge.indexOf(step)
   const euRisk: EuAiActRisk | undefined = riskFromResult(riskClass.resultId)
   const riskResult = riskClass.resultId ? TREE_NODES[riskClass.resultId]?.result ?? null : null
 
@@ -161,13 +164,13 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Neuen Anwendungsfall anlegen</h1>
         <p className="text-sm text-slate-500 mt-0.5">
-          Sechs kurze Schritte — aus Ihren Antworten entsteht direkt der To-do-Plan für diesen Fall.
+          {reihenfolge.length} kurze Schritte — aus Ihren Antworten entsteht direkt der To-do-Plan für diesen Fall.
         </p>
       </div>
 
       {/* Schritt-Leiste */}
       <div className="flex items-center gap-1 flex-wrap">
-        {ORDER.map((s, i) => (
+        {reihenfolge.map((s, i) => (
           <div key={s} className="flex items-center gap-1">
             <button
               type="button"
@@ -182,7 +185,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
               <span>{i < idx ? '✓' : i + 1}</span>
               {STEP_LABEL[s]}
             </button>
-            {i < ORDER.length - 1 && <span className="text-slate-300 text-xs">·</span>}
+            {i < reihenfolge.length - 1 && <span className="text-slate-300 text-xs">·</span>}
           </div>
         ))}
       </div>
@@ -220,6 +223,14 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
 
         {step === 'rolle' && (
           <>
+            {profil.rolle && !rolleAendern ? (
+              <p className="text-xs text-slate-600">
+                Rolle laut Firmenprofil: <strong>{rolle === 'anbieter' ? 'Anbieter' : 'Betreiber'}</strong>
+                <button type="button" onClick={() => setRolleAendern(true)} className="ml-2 font-semibold text-blue-600 hover:text-blue-500">
+                  für diesen Fall ändern
+                </button>
+              </p>
+            ) : (
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className={`${labelCls} mb-0`}>Welche Rolle nimmt Ihr Haus bei diesem System ein?</label>
@@ -238,6 +249,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
                 <p className="text-[11px] text-slate-400 mt-1.5">Wird als Standard für dieses Mandat gemerkt.</p>
               )}
             </div>
+            )}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className={`${labelCls} mb-0`}>Werden personenbezogene Daten verarbeitet?</label>
@@ -335,7 +347,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => (idx > 0 ? setStep(ORDER[idx - 1]) : onAbbrechen ? onAbbrechen() : navigate('/use-cases'))}
+          onClick={() => (idx > 0 ? setStep(reihenfolge[idx - 1]) : onAbbrechen ? onAbbrechen() : navigate('/use-cases'))}
           className="text-xs font-semibold text-slate-500 hover:text-slate-700 px-3 py-2"
         >
           ← {idx > 0 ? 'Zurück' : 'Abbrechen'}
@@ -345,7 +357,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
             <button
               type="button"
               disabled={!kannWeiter[step]}
-              onClick={() => setStep(ORDER[idx + 1])}
+              onClick={() => setStep(reihenfolge[idx + 1])}
               className="text-xs font-semibold px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed transition-colors"
             >
               Weiter →

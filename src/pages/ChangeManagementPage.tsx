@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import TheoryBlock from '../components/ui/TheoryBlock'
 import ChangeDiagnoseWizard from '../components/change/ChangeDiagnoseWizard'
 
@@ -785,12 +786,13 @@ function ZusammenschlussTab() {
 // ── Page ─────────────────────────────────────────────────────────────────
 
 export default function ChangeManagementPage() {
+  const imSchritt = useImSchritt()
   const [tab, setTab] = useState<'diagnose' | 'modelle' | 'widerstand' | 'story' | 'zusammenschluss'>('diagnose')
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
       {/* Header */}
-      <div className="border-b-2 border-slate-800 pb-4">
+      <div hidden={imSchritt} className="border-b-2 border-slate-800 pb-4">
         <p className="text-xs font-mono tracking-widest text-slate-400 uppercase mb-1">KI-Beauftragte:r · Tag 16</p>
         <h1 className="text-2xl font-bold text-slate-800">Change Management</h1>
         <p className="text-sm text-slate-500 mt-0.5">

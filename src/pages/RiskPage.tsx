@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useImSchritt } from '../lib/schrittFokus'
 import { useNavigate } from 'react-router-dom'
 import { useRiskStore } from '../store/riskStore'
 import { useUseCasesStore } from '../store/useCasesStore'
@@ -321,6 +322,7 @@ const BLANK_RISK: Omit<AIRisk, 'id'> = {
 }
 
 export default function RiskPage() {
+  const imSchritt = useImSchritt()
   const { risks, init, add, update, remove } = useRiskStore()
   useEffect(() => { init() }, [init])
   const { useCases, init: initUseCases } = useUseCasesStore()
@@ -338,8 +340,8 @@ export default function RiskPage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
+      <div hidden={imSchritt && !user} className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+        <div hidden={imSchritt}>
           <h1 className="text-2xl font-bold text-slate-800">KI-Risikomanager</h1>
           <p className="text-sm text-slate-500 mt-0.5">Risikoregister · Heat Map · Maßnahmenverfolgung</p>
         </div>
@@ -354,7 +356,7 @@ export default function RiskPage() {
       </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-4 gap-4">
+      <div hidden={imSchritt} className="grid grid-cols-4 gap-4">
         <KpiCard label="Risiken gesamt"    value={String(risks.length)}       sub="identifiziert"       color="text-slate-700" />
         <KpiCard label="Kritisch"         value={String(criticalCount)}       sub="RPZ ≥ 400"           color="text-red-600"   />
         <KpiCard label="Ohne Maßnahme"    value={String(noMitigCount)}        sub="Handlungsbedarf"     color="text-amber-600" />
