@@ -580,7 +580,7 @@ export default function CaseComplianceChecks(
                         hochrisiko={riskFromResult(checks.riskClass.resultId) === 'High Risk'}
                       />
                     )}
-                    {g.key === 'plan' && <ProjectPlanContent ucid={ucId ?? null} />}
+                    {g.key === 'plan' && <ProjectPlanContent ucid={ucId ?? null} imFall={imFokus} />}
                   </div>
     )
   }
@@ -589,6 +589,8 @@ export default function CaseComplianceChecks(
   // wenn gerade ein anderer Teil des Falls offen ist.
   if (imFokus) {
     if (!fokusGruppe) return null
+    // Der Plan bringt seine eigenen Karten mit: Eine Karte darum wäre eine Ebene zu viel
+    if (fokusGruppe === 'plan') return <section id="fall-wizard">{inhaltVon('plan')}</section>
     return (
       <Sektion id="fall-wizard" titel="" offen onToggle={() => {}} fokus>
         {inhaltVon(fokusGruppe)}

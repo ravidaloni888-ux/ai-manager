@@ -18,9 +18,11 @@ interface Props {
   onAbbrechen?: () => void
   /** Geführter Modus: Stepper statt Akkordeon */
   fallModus?: FallModus
+  /** Linke Spalte des geführten Modus für die Schritte der Anlage */
+  naviZiel?: HTMLElement | null
 }
 
-export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, onAngelegt, onAbbrechen, fallModus }: Props = {}) {
+export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, onAngelegt, onAbbrechen, fallModus, naviZiel }: Props = {}) {
   const routeParams = useParams<{ id: string }>()
   const [params] = useSearchParams()
   const getById = useUseCasesStore((s) => s.getById)
@@ -58,7 +60,7 @@ export default function CanvasPage({ id: idProp, check: checkProp, eingebettet, 
   if (!existing) {
     return (
       <div className={eingebettet ? 'max-w-4xl mx-auto' : 'p-6 max-w-3xl mx-auto'}>
-        <NewCaseWizard onAngelegt={onAngelegt} onAbbrechen={onAbbrechen} />
+        <NewCaseWizard onAngelegt={onAngelegt} onAbbrechen={onAbbrechen} naviZiel={naviZiel} />
       </div>
     )
   }

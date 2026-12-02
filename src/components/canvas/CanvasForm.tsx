@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import CaseComplianceChecks, { EMPTY_CHECKS, GROUP_KEYS, ALTE_KEYS } from '../compliance/CaseComplianceChecks'
 import type { GroupKey } from '../compliance/CaseComplianceChecks'
 import { fallZellen } from '../../lib/fallstand'
@@ -214,6 +215,8 @@ const DOKU_FELDER: {
 export interface FallModus {
   /** Aktiver Teil des Falls — Prüfgruppe oder Canvas-Abschnitt */
   teil: string | null
+  /** Linke Spalte, in der die Teile des Falls stehen */
+  naviZiel: HTMLElement | null
   /** Für dieses Mandat geltende Prüfungen, in Reihenfolge */
   pruefungen: string[]
   onTeil: (teil: string) => void
@@ -226,6 +229,13 @@ const TEIL_LABEL: Record<string, string> = {
   risiko: 'Risikoklasse', datenschutz: 'Datenschutz', ethik: 'Ethik', schwelle: 'Schwellenwert',
   plan: 'To-do-Plan', nachweise: 'Nachweise', doku: 'Dokumentation',
 }
+
+const TEIL_GRUPPEN: { titel: string; teile: string[] }[] = [
+  { titel: 'Beschreiben', teile: ['grund', 'beschreiben'] },
+  { titel: 'Prüfen', teile: ['datengrundlage', 'bewertung', 'risiko', 'datenschutz', 'ethik', 'schwelle'] },
+  { titel: 'Umsetzen', teile: ['plan'] },
+  { titel: 'Belegen', teile: ['nachweise', 'doku'] },
+]
 
 export default function CanvasForm({ existing, fallModus }: Props) {
   const navigate = useNavigate()
@@ -484,33 +494,50 @@ export default function CanvasForm({ existing, fallModus }: Props) {
           // Reihenfolge wie im Programm: Daten vor Bewertung, Plan vor den Nachweisen
           const teile = ['grund', 'beschreiben', ...fallModus.pruefungen, 'nachweise', 'doku']
           return (
-            <nav aria-label="Teile dieses Falls" className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-1 rounded-xl bg-white/95 backdrop-blur px-2 py-2 shadow-sm">
-              {teile.map((k, i) => {
-                const z = standVon(k)
-                const aktiv = k === teilAktiv
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-current={aktiv ? 'step' : undefined}
-                    title={z.status || undefined}
-                    onClick={() => fallModus.onTeil(k)}
-                    className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
-                      aktiv ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                      z.done ? `${TON[z.ton === 'neutral' ? 'ok' : z.ton].voll}`
-                      : z.begonnen ? 'bg-amber-400 text-white'
-                      : aktiv ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                    }`}>
-                      {z.done ? (z.ton === 'stopp' ? '!' : '✓') : i + 1}
-                    </span>
-                    {TEIL_LABEL[k]}
-                  </button>
-                )
-              })}
-            </nav>
+            <>
+              <h1 className="text-lg font-bold text-slate-800">{TEIL_LABEL[teilAktiv ?? 'grund']}</h1>
+              {fallModus.naviZiel && createPortal(
+                <nav aria-label="Teile dieses Falls">
+                  {TEIL_GRUPPEN.map((gruppe) => {
+                    const inGruppe = gruppe.teile.filter((k) => teile.includes(k))
+                    if (inGruppe.length === 0) return null
+                    return (
+                      <div key={gruppe.titel}>
+                        <p className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">{gruppe.titel}</p>
+                        {inGruppe.map((k) => {
+                          const z = standVon(k)
+                          const aktiv = k === teilAktiv
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-current={aktiv ? 'step' : undefined}
+                              title={z.status || undefined}
+                              onClick={() => fallModus.onTeil(k)}
+                              className={`w-full flex items-center gap-2.5 px-4 py-1.5 text-left transition-colors ${
+                                aktiv ? 'bg-blue-50 border-l-2 border-blue-600' : 'border-l-2 border-transparent hover:bg-slate-50'
+                              }`}
+                            >
+                              <span aria-hidden className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                z.done ? TON[z.ton === 'neutral' ? 'ok' : z.ton].voll
+                                : z.begonnen ? 'bg-amber-400 text-white'
+                                : aktiv ? 'border-2 border-blue-500 bg-white' : 'border-2 border-slate-300 bg-white'
+                              }`}>
+                                {z.done ? (z.ton === 'stopp' ? '!' : '✓') : z.begonnen ? '…' : ''}
+                              </span>
+                              <span className={`min-w-0 flex-1 text-xs leading-snug ${aktiv ? 'font-semibold text-blue-800' : 'text-slate-700'}`}>
+                                {TEIL_LABEL[k]}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </nav>,
+                fallModus.naviZiel,
+              )}
+            </>
           )
         })()}
 

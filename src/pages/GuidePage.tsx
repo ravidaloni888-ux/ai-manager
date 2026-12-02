@@ -83,6 +83,8 @@ export default function GuidePage() {
   const { useCases } = useUseCasesStore()
   const [hinweiseOffen, setHinweiseOffen] = useState(hinweiseGemerkt)
   const [phaseOffen, setPhaseOffen] = useState<string | null>(null)
+  // Dorthin rendert der Fall seine Teile: Die linke Spalte bleibt immer die Navigation
+  const [naviZiel, setNaviZiel] = useState<HTMLElement | null>(null)
   const istDemo = useIsDemo()
 
   // Der geführte Modus behält den Rahmen: Anlegen und Fallbearbeitung
@@ -219,7 +221,26 @@ export default function GuidePage() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* ── Schiene: der Plan — im Fall führt stattdessen dessen Stepper */}
+      {/* ── Im Fall zeigt die linke Spalte die Teile dieses Falls ── */}
+      {imFall && (
+        <aside className="w-64 flex-shrink-0 border-r border-slate-200 bg-white overflow-y-auto no-print">
+          <div className="px-4 py-4 border-b border-slate-100">
+            <button
+              type="button"
+              onClick={() => setParams({ step: fallStep })}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-700"
+            >
+              ← Alle Fälle
+            </button>
+            <p className="mt-2 text-sm font-semibold text-slate-800 leading-snug">
+              {legtAn ? 'Neuer Fall' : useCases.find((uc) => uc.id === fallId)?.title}
+            </p>
+          </div>
+          <div ref={setNaviZiel} className="py-2" />
+        </aside>
+      )}
+
+      {/* ── Schiene: der Plan ── */}
       {!imFall && (
       <aside className="w-64 flex-shrink-0 border-r border-slate-200 bg-white overflow-y-auto no-print">
         <div className="px-4 py-4 border-b border-slate-100">
@@ -436,22 +457,11 @@ export default function GuidePage() {
         {IM_FALL.includes(current.id) ? (
           imFall ? (
             <div className="px-6 pt-3">
-              <div className="flex items-center gap-3 mb-3 max-w-4xl mx-auto">
-                <button
-                  type="button"
-                  onClick={() => setParams({ step: fallStep })}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-700 flex-shrink-0"
-                >
-                  ← Alle Fälle
-                </button>
-                <h1 className="min-w-0 truncate text-sm font-bold text-slate-800">
-                  {legtAn ? 'Neuer Fall' : useCases.find((uc) => uc.id === fallId)?.title}
-                </h1>
-              </div>
               {legtAn ? (
                 <div className="pb-8">
                   <CanvasPage
                     eingebettet
+                    naviZiel={naviZiel}
                     onAngelegt={(id) => setParams({ step: fallStep, fall: id, check: pruefungen[0] ?? 'grund' })}
                     onAbbrechen={() => setParams({ step: fallStep })}
                   />
@@ -463,6 +473,7 @@ export default function GuidePage() {
                   eingebettet
                   fallModus={{
                     teil: fallCheck || null,
+                    naviZiel,
                     pruefungen,
                     onTeil: (teil) => setParams({ step: fallStep, fall: fallId as string, check: teil }),
                     onVerlassen: () => setParams({ step: fallStep }),

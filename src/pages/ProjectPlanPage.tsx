@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useUseCasesStore } from '../store/useCasesStore'
-import { getProfil } from '../store/mandantProfil'
+import { getProfil, useProfilStore } from '../store/mandantProfil'
 import { loadCaseChecks } from '../lib/supabase'
-import { scopedGet } from '../lib/mandantData'
+import { scopedGet, scopedSet } from '../lib/mandantData'
 import { getMandantType } from '../store/mandantStore'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -19,6 +19,7 @@ interface CaseChecksShape {
   personendaten?: boolean | null
   commercialOutput?: boolean | null
   notifiedBody?: boolean | null
+  riskClass?: { done?: boolean }
 }
 
 function leseLokaleChecks(ucId: string): CaseChecksShape | null {
@@ -576,8 +577,34 @@ function naechsteOffeneFrage(a: Answers, ab = 0): number {
   return -1
 }
 
-export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
+// Häkchen, Begründungen und Antworten des Plans bleiben am Fall. Eine Aufgabenliste,
+// die beim Verlassen alles vergisst, ist keine.
+const PLAN_BUCKET = 'planstand'
+interface PlanStand {
+  antworten: Partial<Answers>
+  erledigt: Record<string, boolean>
+  notizen: Record<string, string>
+}
+const LEERER_STAND: PlanStand = { antworten: {}, erledigt: {}, notizen: {} }
+
+function lesePlanStand(ucId: string): PlanStand {
+  return { ...LEERER_STAND, ...scopedGet<Record<string, PlanStand>>(PLAN_BUCKET, {})[ucId] }
+}
+
+/** „Titel — Erläuterung": Der Titel trägt die Aufgabe, der Rest erklärt sie. */
+function teileAufgabe(text: string): { titel: string; detail?: string } {
+  const i = text.indexOf(' — ')
+  return i < 0 ? { titel: text } : { titel: text.slice(0, i), detail: text.slice(i + 3) }
+}
+
+function offeneFragen(a: Answers): number {
+  const bool = getBoolQuestions(a).filter((q) => a[q.key] === null).length
+  return bool + (a.akteurRolle === null ? 1 : 0) + (a.riskLevel === null ? 1 : 0)
+}
+
+export function ProjectPlanContent({ ucid, imFall = false }: { ucid?: string | null; imFall?: boolean }) {
   const { useCases } = useUseCasesStore()
+  const setProfil = useProfilStore((p) => p.set)
   const [step, setStep] = useState<Step>('form')
   const [form, setForm] = useState<FormData>({ name: '', description: '' })
   const [answers, setAnswers] = useState<Answers>(LEERE_ANTWORTEN)
@@ -586,6 +613,9 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [showNote, setShowNote] = useState<Record<string, boolean>>({})
+  const [phaseOffen, setPhaseOffen] = useState<string | null>(null)
+  const [risikoBelegt, setRisikoBelegt] = useState(false)
+  const [standGeladen, setStandGeladen] = useState(false)
 
   // Vorbelegen aus Mandanten-Profil und den Prüfungen am Anwendungsfall —
   // gefragt wird nur noch, was dort nicht schon beantwortet wurde.
@@ -619,6 +649,15 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
         commercialOutput: checks?.commercialOutput ?? null,
         notifiedBody:     checks?.notifiedBody ?? null,
       }
+      // Was der Fall nicht weiss, kommt aus den Antworten vom letzten Mal
+      const stand = lesePlanStand(ucid)
+      for (const k of Object.keys(stand.antworten) as (keyof Answers)[]) {
+        if (merged[k] === null) (merged as unknown as Record<string, unknown>)[k] = stand.antworten[k] ?? null
+      }
+      setChecked(stand.erledigt)
+      setNotes(stand.notizen)
+      setRisikoBelegt(!!checks?.riskClass?.done)
+      setStandGeladen(true)
       setAnswers(merged)
       const i = naechsteOffeneFrage(merged)
       if (i < 0) {
@@ -640,11 +679,30 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
     return () => { aktiv = false }
   }, [ucid, useCases])
 
-  const totalItems = plan?.reduce((sum, p) => sum + p.items.length, 0) ?? 0
-  const doneCount = Object.values(checked).filter(Boolean).length
-  const progress = totalItems > 0 ? Math.round((doneCount / totalItems) * 100) : 0
+  useEffect(() => {
+    if (!ucid || !standGeladen || getMandantType() === 'demo') return
+    const alle = scopedGet<Record<string, PlanStand>>(PLAN_BUCKET, {})
+    scopedSet(PLAN_BUCKET, { ...alle, [ucid]: { antworten: answers, erledigt: checked, notizen: notes } })
+  }, [ucid, standGeladen, answers, checked, notes])
 
-  const toggleItem = (id: string) => setChecked((prev) => ({ ...prev, [id]: !prev[id] }))
+  // Die Einstufung ist im Prüfbaum dokumentiert: Das muss niemand ein zweites Mal abhaken
+  const istErledigt = (id: string) => !!checked[id] || (id === 'p1_risk' && risikoBelegt)
+  const istBelegt = (id: string) => id === 'p1_risk' && risikoBelegt
+
+  const alleAufgaben = plan?.flatMap((p) => p.items) ?? []
+  const totalItems = alleAufgaben.length
+  const doneCount = alleAufgaben.filter((i) => istErledigt(i.id)).length
+  const progress = totalItems > 0 ? Math.round((doneCount / totalItems) * 100) : 0
+  const offeneAufgaben = alleAufgaben.filter((i) => !istErledigt(i.id))
+  const naechste = offeneAufgaben.find((i) => i.priority === 'high') ?? offeneAufgaben[0]
+  const naechstePhase = plan?.find((p) => p.items.some((i) => i.id === naechste?.id))?.id ?? null
+  // Ohne eigene Wahl ist die Phase mit der nächsten Aufgabe offen
+  const offenePhase = phaseOffen === 'keine' ? null : phaseOffen ?? naechstePhase
+
+  const toggleItem = (id: string) => {
+    if (istBelegt(id)) return
+    setChecked((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   const startQuestions = () => {
     if (!form.name.trim()) return
@@ -660,15 +718,20 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
     const i = naechsteOffeneFrage(next, ab)
     if (i >= 0) { setQIndex(i); return }
     setPlan(generatePlan(form, next))
-    setChecked({})
-    setNotes({})
     setShowNote({})
     setStep('plan')
   }
 
-  const answerRolle = (rolle: AkteurRolle) => weiter({ ...answers, akteurRolle: rolle }, 1)
+  // Rolle und Betriebsrat gelten für die ganze Firma, nicht nur für diesen Fall
+  const answerRolle = (rolle: AkteurRolle) => {
+    if (rolle && getMandantType() !== 'demo') setProfil({ rolle })
+    weiter({ ...answers, akteurRolle: rolle }, 1)
+  }
   const answerRisk  = (level: RiskLevel)  => weiter({ ...answers, riskLevel: level }, 2)
-  const answerBool  = (key: keyof Answers, val: boolean) => weiter({ ...answers, [key]: val }, qIndex + 1)
+  const answerBool  = (key: keyof Answers, val: boolean) => {
+    if (key === 'worksCouncil' && getMandantType() !== 'demo') setProfil({ betriebsrat: val })
+    weiter({ ...answers, [key]: val }, qIndex + 1)
+  }
 
   const reset = () => {
     setStep('form')
@@ -688,7 +751,7 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
       setQIndex(1 + bqs.length)  // last bool question index
     } else if (step === 'questions') {
       if (qIndex === 0) {
-        setStep('form')
+        if (!imFall) setStep('form')
       } else {
         setQIndex(qIndex - 1)
       }
@@ -698,9 +761,9 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
   const boolQuestions = getBoolQuestions(answers)
 
   return (
-    <div className="p-6 space-y-6">
+    <div className={imFall ? 'space-y-4' : 'p-6 space-y-6'}>
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div hidden={imFall} className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Projektplan-Generator</h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -715,8 +778,8 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
         )}
       </div>
 
-      {/* Progress indicator */}
-      <div className="flex items-center gap-3">
+      {/* Progress indicator — im Fall führt dessen Stepper */}
+      <div hidden={imFall} className="flex items-center gap-3">
         {(['form', 'questions', 'plan'] as Step[]).map((s, i) => {
           const isCompleted = (step === 'questions' && s === 'form') || (step === 'plan' && s !== 'plan')
           const isClickable = isCompleted || (step === 'plan' && s === 'questions')
@@ -749,7 +812,7 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
       </div>
 
       {/* Step 1: Form */}
-      {step === 'form' && (
+      {step === 'form' && !imFall && (
         <div className="bg-white rounded-xl shadow-sm px-6 py-6 space-y-5 max-w-xl">
           <div className="space-y-2">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Use Case Name *</label>
@@ -783,13 +846,18 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
       {/* Step 2: Questions */}
       {step === 'questions' && (
         <div className="space-y-4 max-w-xl">
-          <div className="bg-white rounded-xl shadow-sm px-5 py-4">
+          <div hidden={imFall} className="bg-white rounded-xl shadow-sm px-5 py-4">
             <p className="text-xs text-slate-500">Use Case</p>
             <p className="text-sm font-semibold text-slate-800">{form.name}</p>
           </div>
 
           {/* Progress dots + back */}
           <div className="flex items-center justify-between">
+            {imFall ? (
+              <p className="text-xs text-slate-500">
+                {offeneFragen(answers) === 1 ? 'Noch eine Frage' : `Noch ${offeneFragen(answers)} Fragen`}, dann steht der Plan.
+              </p>
+            ) : (
             <div className="flex items-center gap-2">
               {Array.from({ length: 2 + boolQuestions.length }, (_, i) => (
                 <div key={i} className={`w-2 h-2 rounded-full transition-colors ${
@@ -798,7 +866,9 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
               ))}
               <span className="text-xs text-slate-400 ml-1">Frage {qIndex + 1} von {2 + boolQuestions.length}</span>
             </div>
+            )}
             <button
+              hidden={imFall && qIndex === 0}
               type="button"
               onClick={goBack}
               className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 transition-colors"
@@ -958,175 +1028,157 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
       {/* Step 3: Plan */}
       {step === 'plan' && plan && (
         <div className="space-y-6">
-          {/* Summary header */}
-          <div className="bg-white rounded-xl shadow-sm px-5 py-4 flex items-center gap-6">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-0.5">
-                <button
-                  type="button"
-                  onClick={goBack}
-                  className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-                  </svg>
-                  Fragen bearbeiten
-                </button>
+          {/* Stand und nächste Aufgabe */}
+          <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <p className="text-sm font-bold text-slate-800 flex-shrink-0">{doneCount} von {totalItems} erledigt</p>
+              <div className="h-1.5 flex-1 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${progress}%` }} />
               </div>
-              <p className="text-xs text-slate-500">Projektplan für</p>
-              <p className="text-base font-bold text-slate-800">{form.name}</p>
-              {form.description && <p className="text-xs text-slate-500 mt-0.5">{form.description}</p>}
+              <button type="button" onClick={goBack} className="text-xs text-slate-400 hover:text-slate-600 flex-shrink-0">
+                Antworten ändern
+              </button>
             </div>
-            <div className="flex items-center gap-4 flex-shrink-0">
-              <div className="text-right">
-                <p className="text-2xl font-bold text-slate-800">{doneCount}/{totalItems}</p>
-                <p className="text-xs text-slate-500">Aufgaben erledigt</p>
-              </div>
-              <div className="relative w-12 h-12">
-                <svg className="w-12 h-12 -rotate-90" viewBox="0 0 36 36">
-                  <circle cx="18" cy="18" r="15" fill="none" stroke="#e2e8f0" strokeWidth="3" />
-                  <circle cx="18" cy="18" r="15" fill="none" stroke="#16a34a" strokeWidth="3"
-                    strokeDasharray={`${progress * 0.942} 94.2`} strokeLinecap="round" />
-                </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-slate-700">{progress}%</span>
-              </div>
-            </div>
+            {naechste && (
+              <p className="text-sm text-slate-700">
+                <span className="text-xs font-semibold text-slate-400 mr-2">Als Nächstes</span>
+                {teileAufgabe(naechste.text).titel}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-400">
+              {[
+                answers.akteurRolle === 'anbieter' ? 'Anbieter' : 'Betreiber',
+                answers.riskLevel === 'high' ? 'Hohes Risiko' : answers.riskLevel === 'limited' ? 'Begrenztes Risiko' : 'Minimales Risiko',
+                answers.personalData && 'Personenbezogene Daten',
+                answers.hrContext && 'HR-Kontext',
+                answers.externalProvider && 'Externer Anbieter',
+                answers.worksCouncil && 'Betriebsrat',
+                answers.commercialOutput && 'Kommerzielle Outputs',
+                answers.notifiedBody && 'Notified Body',
+              ].filter(Boolean).join(' · ')}
+            </p>
           </div>
 
-          {/* Tags */}
-          <div className="flex flex-wrap gap-2">
-            {[
-              answers.akteurRolle === 'anbieter'
-                ? { label: '🏭 Anbieter (Art. 3 Nr. 3)', color: 'bg-blue-100 text-blue-800 border border-blue-300' }
-                : { label: '🏢 Betreiber (Art. 3 Nr. 4)', color: 'bg-violet-100 text-violet-800 border border-violet-300' },
-              { label: answers.riskLevel === 'high' ? 'Hohes Risiko' : answers.riskLevel === 'limited' ? 'Begrenztes Risiko' : 'Minimales Risiko', color: answers.riskLevel === 'high' ? 'bg-orange-100 text-orange-700' : answers.riskLevel === 'limited' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700' },
-              ...(answers.personalData ? [{ label: 'Personenbezogene Daten', color: 'bg-violet-100 text-violet-700' }] : []),
-              ...(answers.hrContext ? [{ label: 'HR-Kontext', color: 'bg-red-100 text-red-700' }] : []),
-              ...(answers.externalProvider ? [{ label: 'Externer Anbieter', color: 'bg-blue-100 text-blue-700' }] : []),
-              ...(answers.worksCouncil ? [{ label: 'Betriebsrat', color: 'bg-slate-100 text-slate-700' }] : []),
-              ...(answers.commercialOutput ? [{ label: 'Kommerzielle Outputs', color: 'bg-cyan-100 text-cyan-700' }] : []),
-              ...(answers.notifiedBody ? [{ label: 'Notified Body (Anhang VII)', color: 'bg-orange-100 text-orange-700' }] : []),
-            ].map((tag) => (
-              <span key={tag.label} className={`text-xs font-semibold px-2.5 py-1 rounded-full ${tag.color}`}>{tag.label}</span>
-            ))}
+          {/* Phasen: Nur eine ist offen, die anderen zeigen ihren Stand */}
+          <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            {plan.map((phase, phaseIdx) => {
+              const phaseDone = phase.items.filter((item) => istErledigt(item.id)).length
+              const komplett = phaseDone === phase.items.length
+              const offen = offenePhase === phase.id
+              // Wichtiges zuerst, sonst bleibt die Reihenfolge des Plans
+              const aufgaben = [...phase.items].sort((x, y) =>
+                Number(y.priority === 'high') - Number(x.priority === 'high'))
+              return (
+                <div key={phase.id}>
+                  <button
+                    type="button"
+                    aria-expanded={offen}
+                    onClick={() => setPhaseOffen(offen ? 'keine' : phase.id)}
+                    className="w-full flex items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 transition-colors"
+                  >
+                    <span className={`w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-bold ${
+                      komplett ? 'bg-emerald-500 text-white' : offen ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-500'
+                    }`}>
+                      {komplett ? '✓' : phaseIdx + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-slate-800">{phase.title.replace(/^Phase \d+ — /, '')}</span>
+                      {offen && <span className="block text-[11px] text-slate-400 mt-0.5">{phase.subtitle}</span>}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-400 flex-shrink-0">{phaseDone}/{phase.items.length}</span>
+                    <svg className={`w-4 h-4 text-slate-300 flex-shrink-0 transition-transform ${offen ? 'rotate-180' : ''}`}
+                         fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                    </svg>
+                  </button>
+
+                  {offen && (
+                    <div className="border-t border-slate-100 divide-y divide-slate-50">
+                      {aufgaben.map((item) => {
+                        const lawUrl = item.law ? getLawUrl(item.law) : null
+                        const noteVisible = showNote[item.id]
+                        const noteText = notes[item.id] ?? ''
+                        const erledigt = istErledigt(item.id)
+                        const { titel, detail } = teileAufgabe(item.text)
+                        return (
+                          <div key={item.id} className="group px-5 py-2.5 hover:bg-slate-50/60 transition-colors">
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                id={`aufgabe-${item.id}`}
+                                checked={erledigt}
+                                disabled={istBelegt(item.id)}
+                                onChange={() => toggleItem(item.id)}
+                                className="mt-0.5 h-4 w-4 flex-shrink-0 rounded border-slate-300 accent-emerald-600 cursor-pointer disabled:cursor-default"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <label htmlFor={`aufgabe-${item.id}`} className={`block text-sm leading-snug cursor-pointer ${
+                                  erledigt ? 'text-slate-400' : 'text-slate-800'
+                                }`}>
+                                  {titel}
+                                  {item.priority === 'high' && !erledigt && (
+                                    <span className="ml-2 text-[10px] font-semibold text-red-600">wichtig</span>
+                                  )}
+                                </label>
+                                {detail && !erledigt && <p className="text-xs text-slate-500 leading-relaxed mt-0.5">{detail}</p>}
+                                {istBelegt(item.id) && <p className="text-[11px] text-slate-400 mt-0.5">Belegt durch die Prüfung der Risikoklasse.</p>}
+
+                                <div className="mt-1 flex items-center gap-3 flex-wrap">
+                                  {item.law && (
+                                    lawUrl ? (
+                                      <a href={lawUrl} target="_blank" rel="noopener noreferrer"
+                                         className="text-[10px] text-slate-400 hover:text-blue-600 underline underline-offset-2">
+                                        {item.law}
+                                      </a>
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400">{item.law}</span>
+                                    )
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowNote((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                                    className={`text-[10px] transition-colors ${
+                                      noteText ? 'text-amber-700' : 'text-slate-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-600'
+                                    }`}
+                                  >
+                                    {noteText ? 'Begründung' : '+ Begründung'}
+                                  </button>
+                                </div>
+
+                                {noteVisible && (
+                                  <textarea
+                                    aria-label={`Begründung zu ${titel}`}
+                                    value={noteText}
+                                    onChange={(e) => setNotes((p) => ({ ...p, [item.id]: e.target.value }))}
+                                    placeholder="z. B. warum diese Anforderung nicht zutrifft"
+                                    rows={2}
+                                    className="mt-1.5 w-full text-xs px-3 py-2 border border-amber-200 bg-amber-50 rounded-lg text-slate-700 resize-none focus:outline-none focus:ring-2 focus:ring-amber-300"
+                                  />
+                                )}
+                                {!noteVisible && noteText && (
+                                  <p className="mt-1 text-[11px] text-amber-800">{noteText}</p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
-
-          {/* Phases */}
-          {plan.map((phase, phaseIdx) => {
-            const phaseDone = phase.items.filter((item) => checked[item.id]).length
-            return (
-              <div key={phase.id} className={`rounded-xl border ${phase.border} overflow-hidden`}>
-                <div className={`px-5 py-4 ${phase.bg} flex items-center gap-4`}>
-                  <span className={`w-9 h-9 rounded-full ${phase.color} text-white text-sm font-bold flex items-center justify-center flex-shrink-0`}>
-                    {phaseIdx + 1}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm font-bold ${phase.text}`}>{phase.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{phase.subtitle}</p>
-                  </div>
-                  <span className={`text-xs font-semibold px-2 py-1 rounded-full bg-white/60 ${phase.text} flex-shrink-0`}>
-                    {phaseDone}/{phase.items.length}
-                  </span>
-                </div>
-                <div className="bg-white divide-y divide-slate-50">
-                  {phase.items.map((item) => {
-                    const lawUrl = item.law ? getLawUrl(item.law) : null
-                    const noteVisible = showNote[item.id]
-                    const noteText = notes[item.id] ?? ''
-                    return (
-                      <div key={item.id} className="px-5 py-3 hover:bg-slate-50 transition-colors group">
-                        <div className="flex items-start gap-3 cursor-pointer" onClick={() => toggleItem(item.id)}>
-                          <div className={`w-5 h-5 rounded border-2 flex-shrink-0 mt-0.5 flex items-center justify-center transition-colors ${
-                            checked[item.id] ? 'bg-green-500 border-green-500' : 'border-slate-300 group-hover:border-green-400'
-                          }`}>
-                            {checked[item.id] && (
-                              <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                              </svg>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-xs leading-relaxed ${checked[item.id] ? 'line-through text-slate-400' : 'text-slate-700'}`}>
-                              {item.text}
-                              {item.priority === 'high' && !checked[item.id] && (
-                                <span className="ml-2 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-600">PRIO</span>
-                              )}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Law link + Begründung toggle */}
-                        <div className="ml-8 mt-1.5 flex items-center gap-3 flex-wrap">
-                          {item.law && (
-                            lawUrl ? (
-                              <a
-                                href={lawUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="text-[10px] text-blue-500 hover:text-blue-700 font-mono underline underline-offset-2 flex items-center gap-0.5"
-                              >
-                                {item.law}
-                                <svg className="w-2.5 h-2.5 inline" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>
-                              </a>
-                            ) : (
-                              <span className="text-[10px] text-slate-400 font-mono">{item.law}</span>
-                            )
-                          )}
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); setShowNote((p) => ({ ...p, [item.id]: !p[item.id] })) }}
-                            className={`text-[10px] px-2 py-0.5 rounded border transition-colors ${
-                              noteText
-                                ? 'border-amber-300 text-amber-600 bg-amber-50 hover:bg-amber-100'
-                                : 'border-slate-200 text-slate-400 hover:text-slate-600 hover:border-slate-300'
-                            }`}
-                          >
-                            {noteText ? '📝 Begründung' : '+ Begründung'}
-                          </button>
-                        </div>
-
-                        {/* Begründung textarea */}
-                        {noteVisible && (
-                          <div className="ml-8 mt-2" onClick={(e) => e.stopPropagation()}>
-                            <textarea
-                              value={noteText}
-                              onChange={(e) => setNotes((p) => ({ ...p, [item.id]: e.target.value }))}
-                              placeholder="Begründung eingeben — z.B. warum diese Anforderung nicht zutrifft oder abgelehnt wurde …"
-                              rows={2}
-                              className="w-full text-xs px-3 py-2 border border-amber-200 bg-amber-50 rounded-lg text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-300 resize-none"
-                            />
-                          </div>
-                        )}
-
-                        {/* Show saved note when collapsed */}
-                        {!noteVisible && noteText && (
-                          <p className="ml-8 mt-1 text-[10px] text-amber-700 italic bg-amber-50 rounded px-2 py-1">
-                            {noteText}
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
 
           {/* Steht bewusst nach den Phasen und sieht anders aus: Das oben
               sind Aufgaben, die man abhakt — das hier sind Budgetposten,
               die man einplant. Als Häkchen getarnt wären sie erledigt,
               sobald jemand sie gelesen hat. */}
-          <div className="bg-white rounded-xl border-2 border-slate-800 overflow-hidden">
-            <div className="px-5 py-3 bg-slate-800">
-              <p className="text-[11px] font-mono tracking-widest text-slate-400 uppercase">
-                Nicht vergessen
-              </p>
-              <h3 className="text-sm font-bold text-white">
-                Vier Posten, die in Standard-Projektplänen fehlen
-              </h3>
-            </div>
-            <div className="px-5 py-4">
+          <details className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <summary className="px-5 py-3 cursor-pointer text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Fürs Budget: vier Posten, die in Standard-Projektplänen fehlen
+            </summary>
+            <div className="px-5 py-4 border-t border-slate-100">
               <p className="text-xs text-slate-600 leading-relaxed mb-4">
                 Übersetzt in die Sprache der Projektplanung: Diese Positionen sind typischerweise
                 nicht eingeplant — und erscheinen später als Budgetüberschreitung.
@@ -1148,7 +1200,7 @@ export function ProjectPlanContent({ ucid }: { ucid?: string | null }) {
                 ))}
               </div>
             </div>
-          </div>
+          </details>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-5 py-4">
             <p className="text-xs text-slate-500 leading-relaxed">

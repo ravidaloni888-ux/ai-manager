@@ -140,6 +140,9 @@ export default function StrategyPage() {
   useEffect(() => { init() }, [init])
   useEffect(() => { if (!loading) setLocal(data) }, [data, loading])
 
+  // SWOT und Reifegrad speichern selbst: Ein Knopf hier täte so, als gälte er auch für sie
+  const tabSpeichert = tab === 'vision' || tab === 'focus' || tab === 'investment'
+
   const handleSave = async () => {
     await save(local)
     setSaved(true)
@@ -160,12 +163,12 @@ export default function StrategyPage() {
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <div hidden={imSchritt && !user} className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
+      <div hidden={imSchritt && !(user && tabSpeichert)} className={`flex items-start ${imSchritt ? 'justify-end' : 'justify-between'}`}>
         <div hidden={imSchritt}>
           <h1 className="text-2xl font-bold text-slate-800">KI-Strategie</h1>
           <p className="text-sm text-slate-500 mt-0.5">SWOT · Vision · Reifegrad · Gap · Schwerpunkte — K7.0069</p>
         </div>
-        {tab !== 'roadmap' && user && (
+        {tabSpeichert && user && (
           <button
             onClick={handleSave}
             disabled={saving}

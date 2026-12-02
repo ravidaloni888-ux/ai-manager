@@ -141,14 +141,13 @@ export default function MaturityPage({ eingebettet }: { eingebettet?: boolean } 
   const demoMode = useIsDemo()
   const mandantId = useMandantId()
   const [scores, setScores] = useState<Scores>({})
-  const [original, setOriginal] = useState<Scores>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [fehler, setFehler] = useState(false)
 
   useEffect(() => {
     if (demoMode) {
       setScores(DEMO_SCORES)
-      setOriginal(DEMO_SCORES)
       setLoading(false)
       return
     }
@@ -164,28 +163,34 @@ export default function MaturityPage({ eingebettet }: { eingebettet?: boolean } 
         } catch { return {} }
       }, {})
       setScores(s)
-      setOriginal(s)
       setLoading(false)
     }
     load()
   }, [mandantId, demoMode])
 
-  const isDirty = JSON.stringify(scores) !== JSON.stringify(original)
-
-  const handleSave = async () => {
+  // Jede Antwort wird sofort gespeichert. Fehler müssen sichtbar werden, sonst
+  // sieht die Eingabe gespeichert aus und ist beim nächsten Laden weg.
+  const speichere = async (next: Scores) => {
     setSaving(true)
-    await saveFor<Scores>('maturity', async (v) => {
-      await supabase.from('ai_maturity').upsert({
-        id: 'singleton', scores: v, updated_at: new Date().toISOString(),
-      })
-    }, scores)
-    setOriginal({ ...scores })
+    setFehler(false)
+    try {
+      await saveFor<Scores>('maturity', async (v) => {
+        const { error } = await supabase.from('ai_maturity').upsert({
+          id: 'singleton', scores: v, updated_at: new Date().toISOString(),
+        })
+        if (error) throw error
+      }, next)
+    } catch {
+      setFehler(true)
+    }
     setSaving(false)
   }
 
   const setQ = (dimId: string, qi: number, v: number) => {
     if (!user) return
-    setScores((prev) => ({ ...prev, [`${dimId}_${qi}`]: v }))
+    const next = { ...scores, [`${dimId}_${qi}`]: v }
+    setScores(next)
+    void speichere(next)
   }
 
   const radarData = DIMS.map((d) => ({
@@ -219,14 +224,10 @@ export default function MaturityPage({ eingebettet }: { eingebettet?: boolean } 
             </>
           )}
         </div>
-        {user && isDirty && (
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="text-sm bg-blue-600 hover:bg-blue-500 text-white font-medium px-4 py-2 rounded-lg transition-colors disabled:opacity-60"
-          >
-            {saving ? 'Wird gespeichert…' : 'Speichern'}
-          </button>
+        {user && (
+          <p role="status" className={`text-xs flex-shrink-0 ${fehler ? 'font-semibold text-red-600' : 'text-slate-400'}`}>
+            {fehler ? 'Nicht gespeichert, bitte erneut versuchen' : saving ? 'Wird gespeichert…' : 'Wird automatisch gespeichert'}
+          </p>
         )}
       </div>
 

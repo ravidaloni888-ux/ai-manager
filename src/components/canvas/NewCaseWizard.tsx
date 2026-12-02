@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { nanoid } from 'nanoid'
 import { AIUseCase, DEPARTMENTS, STATUSES, Department, Status, EuAiActRisk } from '../../types'
@@ -45,7 +46,7 @@ function JaNein({ value, onChange }: { value: boolean | null; onChange: (v: bool
   return <Wahl breit optionen={JA_NEIN} wert={value} onWaehle={onChange} />
 }
 
-export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?: (id: string) => void; onAbbrechen?: () => void } = {}) {
+export default function NewCaseWizard({ onAngelegt, onAbbrechen, naviZiel }: { onAngelegt?: (id: string) => void; onAbbrechen?: () => void; naviZiel?: HTMLElement | null } = {}) {
   const navigate = useNavigate()
   const addUseCase = useUseCasesStore((s) => s.addUseCase)
   const profil = useProfil()
@@ -140,13 +141,45 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Neuen Anwendungsfall anlegen</h1>
+        {onAngelegt ? (
+          <h1 className="text-lg font-bold text-slate-800">{STEP_LABEL[step]}</h1>
+        ) : (
+          <h1 className="text-2xl font-bold text-slate-800">Neuen Anwendungsfall anlegen</h1>
+        )}
         <p className="text-sm text-slate-500 mt-0.5">
           {reihenfolge.length} kurze Schritte — aus Ihren Antworten entsteht direkt der To-do-Plan für diesen Fall.
         </p>
       </div>
 
-      {/* Schritt-Leiste */}
+      {/* Im geführten Modus stehen die Schritte in der linken Spalte */}
+      {naviZiel ? createPortal(
+        <nav aria-label="Schritte der Anlage">
+          {reihenfolge.map((s, i) => (
+            <button
+              key={s}
+              type="button"
+              disabled={i > idx}
+              aria-current={s === step ? 'step' : undefined}
+              onClick={() => i < idx && setStep(s)}
+              className={`w-full flex items-center gap-2.5 px-4 py-1.5 text-left transition-colors disabled:cursor-default ${
+                s === step ? 'bg-blue-50 border-l-2 border-blue-600' : 'border-l-2 border-transparent enabled:hover:bg-slate-50'
+              }`}
+            >
+              <span aria-hidden className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                i < idx ? 'bg-green-500 text-white'
+                : s === step ? 'border-2 border-blue-500 bg-white text-blue-600'
+                : 'border-2 border-slate-300 bg-white text-slate-400'
+              }`}>
+                {i < idx ? '✓' : i + 1}
+              </span>
+              <span className={`min-w-0 flex-1 text-xs leading-snug ${s === step ? 'font-semibold text-blue-800' : i < idx ? 'text-slate-700' : 'text-slate-400'}`}>
+                {STEP_LABEL[s]}
+              </span>
+            </button>
+          ))}
+        </nav>,
+        naviZiel,
+      ) : !onAngelegt && (
       <div className="flex items-center gap-1 flex-wrap">
         {reihenfolge.map((s, i) => (
           <div key={s} className="flex items-center gap-1">
@@ -167,6 +200,7 @@ export default function NewCaseWizard({ onAngelegt, onAbbrechen }: { onAngelegt?
           </div>
         ))}
       </div>
+      )}
 
       <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
         {step === 'basics' && (
